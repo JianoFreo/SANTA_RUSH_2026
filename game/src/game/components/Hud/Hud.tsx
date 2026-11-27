@@ -9,6 +9,7 @@ import InteractPrompt from "./Hud/InteractPrompt";
 import DialogueBox from "./Hud/DialogueBox";
 import Toasts from "./Hud/Toasts";
 import ControlsHelp from "./Hud/ControlsHelp";
+import SidePanels from "./Hud/SidePanels";
 
 export interface HudProps {
   world: World;
@@ -34,13 +35,14 @@ export interface HudProps {
 }
 
 export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online }: HudProps) {
-  const [helpOpen, setHelpOpen] = useState(true);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const activeTasks = world.quests.filter((q) => save.quests[q.quest_id] === "active").length;
   const speaker = dialogue ? world.villagers.find((v) => v.villager_id === dialogue.villager_id) : undefined;
 
   return (
     <div className="pointer-events-none absolute inset-0 p-4">
       <div className="flex items-start justify-between gap-4">
-        <div className="flex w-80 max-w-[42vw] flex-col gap-3">
+        <SidePanels gifts={save.gifts} activeTasks={activeTasks} online={online.length}>
           <SackMeter world={world} save={save} />
           <QuestLog world={world} save={save} board={board} />
           <section className="panel pointer-events-auto px-4 py-2.5" aria-label="Santas online">
@@ -54,7 +56,7 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
               ))}
             </p>
           </section>
-        </div>
+        </SidePanels>
         <Minimap world={world} save={save} runtime={runtime} />
       </div>
 
