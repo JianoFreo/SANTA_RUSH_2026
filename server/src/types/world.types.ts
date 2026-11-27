@@ -108,19 +108,24 @@ export interface World {
   quests: Quest[];
   spawns: Spawn[];
   landmarks: Landmark[];
+  city: City;
 }
 
+/** A player's progress (one row per player in player_progress, joined with totals). */
 export interface Save {
-  save_id: string;
-  player_name: string;
+  player_id: string;
+  username: string;
+  /** "active" while a mission is in hand; "done" once completed (it can be repeated). */
   quests: Record<string, QuestStatus>;
+  /** How many times each mission has been completed. */
+  completions: Record<string, number>;
   inventory: Record<string, number>;
   collected_spawns: string[];
+  /** Gifts in the sack, ready to deliver in the city. */
   gifts: number;
   position: { x: number; z: number; heading: number };
-  launched: boolean;
-  created_at: string;
-  updated_at: string;
+  total_delivered: number;
+  best_run: number;
 }
 
 export interface BoardEntry {
@@ -129,4 +134,65 @@ export interface BoardEntry {
   villager_name: string;
   toy: string;
   at: string;
+}
+
+// ------------------------------------------------------------------- city
+export interface CityHouse {
+  house_id: string;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  /** Wall height (m). */
+  height: number;
+  rotation: number;
+  roof: "gable" | "flat";
+  wall_color: string;
+  roof_color: string;
+  /** Chimney position (world) and the height of its opening. */
+  chimney: { x: number; z: number; top: number };
+  /** Phase for the "kids awake" window-light cycle. */
+  awake_phase: number;
+}
+
+export interface CityWatchtower {
+  tower_id: string;
+  x: number;
+  z: number;
+  height: number;
+  /** Searchlight sweep: angle = phase + t * speed; spot distance oscillates within reach. */
+  phase: number;
+  speed: number;
+  reach: number;
+}
+
+export interface City {
+  name: string;
+  size: number;
+  /** Seconds a delivery night lasts. */
+  night_seconds: number;
+  max_busts: number;
+  spawn: { x: number; y: number; z: number };
+  houses: CityHouse[];
+  towers: CityWatchtower[];
+}
+
+export interface CityRun {
+  run_id: string;
+  player_id: string;
+  status: "active" | "finished" | "busted";
+  gifts_taken: number;
+  delivered: number;
+  busted: number;
+  delivered_houses: string[];
+  started_at: string;
+  ended_at: string | null;
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  username: string;
+  total_delivered: number;
+  best_run: number;
+  runs: number;
 }
