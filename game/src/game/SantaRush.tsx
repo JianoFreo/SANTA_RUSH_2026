@@ -5,7 +5,7 @@
 //   title  -> sign up / play      queue  -> waiting for one of the 5 slots
 //   play   -> the village (walk, missions, board the sleigh, fly to the portal)
 //   city   -> the delivery night  summary -> results + leaderboard, back to the village
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { apiErrorMessage, apiStatus } from "../lib/axios";
 import { session } from "../lib/session";
@@ -22,8 +22,7 @@ import { sleighVelocity } from "./components/City/CityCanvas/GiftDrops";
 import type { Pose } from "./components/City/CityCanvas/CityWalker";
 import { VILLAGE_RUNWAY } from "../utils/runway";
 import { openingDialogue } from "./dialogue";
-import WorldCanvas, { type Quality } from "./components/World/WorldCanvas";
-import CityCanvas from "./components/City/CityCanvas";
+import type { Quality } from "./components/World/WorldCanvas";
 import CityHud from "./components/Hud/CityHud";
 import TitleScreen from "./pages/TitleScreen";
 import QueueScreen from "./pages/QueueScreen";
@@ -34,6 +33,9 @@ import TouchControls from "./components/Touch/TouchControls";
 import RotatePhone from "./components/Touch/RotatePhone";
 import { useDevice } from "../hooks/useDevice";
 import { usePointerLock } from "../hooks/usePointerLock";
+
+const WorldCanvas = lazy(() => import("./components/World/WorldCanvas"));
+const CityCanvas = lazy(() => import("./components/City/CityCanvas"));
 
 const PAGES: GamePage[] = ["title", "queue", "play", "city", "summary"];
 const AUTOSAVE_MS = 8000;
@@ -954,58 +956,60 @@ export default function SantaRush() {
 
   return (
     <div className="relative h-full w-full select-none">
-      {page === "city" && cityStart ? (
-        <>
-          <CityCanvas
-            city={world.city}
+      <Suspense fallback={null}>
+        {page === "city" && cityStart ? (
+          <>
+            <CityCanvas
+              city={world.city}
+              runtime={runtime}
+              delivered={delivered}
+              quality={quality}
+              locked={false}
+              sackFill={run ? Math.min(1, (run.gifts_taken - run.delivered) / Math.max(1, run.gifts_taken)) : 0}
+              deliveries={!!run}
+              flightStart={cityStart}
+              walk={cityWalk}
+              riding={riding?.id ?? null}
+              onNearChimney={setNearChimney}
+              onNearSleigh={setNearCitySleigh}
+              onHit={(h, pt) => void onGiftHit(h, pt)}
+              onMiss={onGiftMiss}
+              onSpotted={onSpotted}
+              onPortalHome={flyHome}
+              onCrash={onCrash}
+            />
+            <CityHud
+              city={world.city}
+              run={run}
+              runtime={runtime}
+              bustFlash={bustFlash}
+              toasts={toasts}
+              onAction={cityAction}
+              onEnd={flyHome}
+              isPhone={isPhone}
+              walking={!!cityWalk}
+              nearChimney={nearChimney}
+              nearSleigh={nearCitySleigh}
+            />
+          </>
+        ) : (
+          <WorldCanvas
+            world={world}
+            save={save}
             runtime={runtime}
-            delivered={delivered}
+            mode={page === "play" ? (flightStart ? "fly" : "play") : "attract"}
+            locked={page !== "play" || !!dialogue}
+            talkingTo={dialogue?.villager_id ?? null}
+            onNearestChange={setNearest}
+            onPickup={pickUp}
             quality={quality}
-            locked={false}
-            sackFill={run ? Math.min(1, (run.gifts_taken - run.delivered) / Math.max(1, run.gifts_taken)) : 0}
-            deliveries={!!run}
-            flightStart={cityStart}
-            walk={cityWalk}
-            riding={riding?.id ?? null}
-            onNearChimney={setNearChimney}
-            onNearSleigh={setNearCitySleigh}
-            onHit={(h, pt) => void onGiftHit(h, pt)}
-            onMiss={onGiftMiss}
-            onSpotted={onSpotted}
-            onPortalHome={flyHome}
+            flightStart={flightStart ?? undefined}
+            onPortal={onPortal}
             onCrash={onCrash}
+            riding={riding?.id ?? null}
           />
-          <CityHud
-            city={world.city}
-            run={run}
-            runtime={runtime}
-            bustFlash={bustFlash}
-            toasts={toasts}
-            onAction={cityAction}
-            onEnd={flyHome}
-            isPhone={isPhone}
-            walking={!!cityWalk}
-            nearChimney={nearChimney}
-            nearSleigh={nearCitySleigh}
-          />
-        </>
-      ) : (
-        <WorldCanvas
-          world={world}
-          save={save}
-          runtime={runtime}
-          mode={page === "play" ? (flightStart ? "fly" : "play") : "attract"}
-          locked={page !== "play" || !!dialogue}
-          talkingTo={dialogue?.villager_id ?? null}
-          onNearestChange={setNearest}
-          onPickup={pickUp}
-          quality={quality}
-          flightStart={flightStart ?? undefined}
-          onPortal={onPortal}
-          onCrash={onCrash}
-          riding={riding?.id ?? null}
-        />
-      )}
+        )}
+      </Suspense>
 
       {page === "title" && (
         <TitleScreen

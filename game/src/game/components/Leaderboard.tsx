@@ -6,9 +6,16 @@ export default function Leaderboard({ rows, highlight, limit = 10 }: { rows: Lea
     <section className="panel px-4 py-3" aria-label="Leaderboard">
       <h2 className="font-display text-base font-bold">Most gifts delivered</h2>
       {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-text-muted">No deliveries yet. Be the first down a chimney.</p>
+        <div className="mt-3 flex items-end gap-3 rounded-lg bg-night-950/50 px-3 py-2.5">
+          <span className="font-display text-3xl font-bold leading-none text-accent">0</span>
+          <p className="pb-0.5 text-sm leading-snug text-text-muted">
+            No deliveries yet.
+            <br />
+            Be the first down a chimney.
+          </p>
+        </div>
       ) : (
-        <table className="mt-2 w-full text-sm">
+        <table className="mt-3 w-full text-sm">
           <thead>
             <tr className="text-left text-[11px] uppercase tracking-wider text-text-muted">
               <th className="w-8 pb-1 font-semibold">#</th>
