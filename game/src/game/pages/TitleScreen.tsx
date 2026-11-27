@@ -41,7 +41,7 @@ export default function TitleScreen({ world, username, lobby, leaderboard, busy,
   const full = lobby ? lobby.playing >= lobby.max : false;
 
   return (
-    <main className="absolute inset-0 flex items-center justify-between gap-8 bg-linear-to-r from-night-950/90 via-night-950/55 to-transparent px-[7vw]">
+    <main className="absolute inset-0 flex items-center justify-between gap-8 overflow-y-auto bg-linear-to-r from-night-950/90 via-night-950/55 to-transparent px-[7vw] py-6">
       <div className="w-full max-w-md">
         <p className="text-sm font-semibold uppercase tracking-[0.25em] text-accent">The night before the night</p>
         <h1 className="mt-2 font-display text-6xl font-bold leading-[0.95] text-text">

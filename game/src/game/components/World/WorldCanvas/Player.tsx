@@ -11,6 +11,7 @@ import type { Spawn, World } from "../../../../interface/World";
 import { blocksCamera, resolveCollisions, type Collider, type ColliderGrid } from "../../../../utils/collision";
 import { groundAt, heightAt, isOnIce } from "../../../../utils/terrain";
 import { useKeyboard } from "../../../../hooks/useKeyboard";
+import { takeLook } from "../../../../lib/input";
 import SantaModel from "../../Characters/SantaModel";
 import { useMotion } from "../../Characters/motion";
 
@@ -118,6 +119,10 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
       if (k.has("KeyS") || k.has("ArrowDown")) iz -= 1;
       if (k.has("KeyA") || k.has("ArrowLeft")) ix -= 1;
       if (k.has("KeyD") || k.has("ArrowRight")) ix += 1;
+      // mouse-aim (locked cursor) and touch look-drag
+      const look = takeLook();
+      rt.camera.yaw -= look.dx * 0.0028;
+      cam.current.pitch = Math.min(1.25, Math.max(0.05, cam.current.pitch + look.dy * 0.0022));
       if (k.has("KeyQ")) rt.camera.yaw += dt * 2.2;
       if (k.has("KeyR")) rt.camera.yaw -= dt * 2.2;
       run = k.has("ShiftLeft") || k.has("ShiftRight");

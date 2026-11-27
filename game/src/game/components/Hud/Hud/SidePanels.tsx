@@ -10,6 +10,8 @@ interface Props {
   gifts: number;
   activeTasks: number;
   online: number;
+  /** Used when the player has never chosen (phones start collapsed). */
+  defaultCollapsed?: boolean;
   children: ReactNode;
 }
 
@@ -32,8 +34,11 @@ function RailButton({ label, badge, onClick, children }: { label: string; badge:
   );
 }
 
-export default function SidePanels({ gifts, activeTasks, online, children }: Props) {
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(KEY) === "1");
+export default function SidePanels({ gifts, activeTasks, online, defaultCollapsed = false, children }: Props) {
+  const [collapsed, setCollapsed] = useState(() => {
+    const saved = localStorage.getItem(KEY);
+    return saved === null ? defaultCollapsed : saved === "1";
+  });
 
   const set = useCallback((value: boolean) => {
     setCollapsed(value);

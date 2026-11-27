@@ -14,7 +14,7 @@ export default function SummaryScreen({ username, run, returned, leaderboard, on
   const busted = run.status === "busted";
   const lost = busted ? run.gifts_taken - run.delivered : 0;
   return (
-    <main className="absolute inset-0 flex items-center justify-center gap-8 bg-night-950/75 p-6">
+    <main className="absolute inset-0 flex items-center justify-center gap-8 overflow-y-auto bg-night-950/75 p-6">
       <section className="panel w-full max-w-md px-6 py-6 text-center">
         <p className={`text-sm font-semibold uppercase tracking-[0.25em] ${busted ? "text-danger" : "text-accent"}`}>
           {busted ? "Busted!" : "Night's work done"}

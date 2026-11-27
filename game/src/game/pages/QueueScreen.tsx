@@ -13,7 +13,7 @@ interface Props {
 /** Waiting room while the village is full. Updates live as people leave. */
 export default function QueueScreen({ username, position, playing, max, leaderboard, onLeave }: Props) {
   return (
-    <main className="absolute inset-0 flex items-center justify-center gap-8 bg-night-950/70 p-6">
+    <main className="absolute inset-0 flex items-center justify-center gap-8 overflow-y-auto bg-night-950/70 p-6">
       <section className="panel w-full max-w-sm px-6 py-6 text-center" aria-live="polite">
         <p className="text-sm font-semibold uppercase tracking-[0.25em] text-accent">The village is full</p>
         <div className="mt-3 font-display text-7xl font-bold tabular-nums text-text">#{position}</div>

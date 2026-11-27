@@ -8,6 +8,7 @@ import { useFrame } from "@react-three/fiber";
 import { Vector3, type Group } from "three";
 import type { Runtime } from "../../../interface/Game";
 import { useKeyboard } from "../../../hooks/useKeyboard";
+import { takeLook } from "../../../lib/input";
 import { FlyingSleigh } from "./WorldCanvas/Landmarks/Sleigh";
 
 interface Props {
@@ -64,6 +65,13 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
       if (k.has("ShiftLeft") || k.has("ShiftRight") || k.has("KeyC")) f.y -= CLIMB * dt;
     }
     f.heading += turn * TURN * dt * (0.4 + Math.min(1, f.speed / 10) * 0.6);
+    // mouse-aim / touch drag steers the sleigh too
+    const look = takeLook();
+    if (active) {
+      f.heading -= look.dx * 0.0025;
+      f.y -= look.dy * 0.02;
+      turn -= Math.max(-1, Math.min(1, look.dx * 0.05));
+    }
     f.x += Math.sin(f.heading) * f.speed * dt;
     f.z += Math.cos(f.heading) * f.speed * dt;
     f.x = Math.max(-bounds, Math.min(bounds, f.x));

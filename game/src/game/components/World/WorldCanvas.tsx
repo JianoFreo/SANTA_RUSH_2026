@@ -73,7 +73,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
       dpr={high ? [1, 1.75] : [0.75, 1]}
       camera={{ fov: 55, near: 0.1, far: 700, position: [0, 14, 48] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
-      className="absolute inset-0"
+      className="absolute inset-0 touch-none"
     >
       <Suspense fallback={null}>
         <Environment runtime={runtime} high={high} />

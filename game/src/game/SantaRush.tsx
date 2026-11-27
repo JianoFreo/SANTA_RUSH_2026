@@ -26,6 +26,10 @@ import QueueScreen from "./pages/QueueScreen";
 import PlayScreen from "./pages/PlayScreen";
 import SummaryScreen from "./pages/SummaryScreen";
 import LoadingScreen from "./pages/LoadingScreen";
+import TouchControls from "./components/Touch/TouchControls";
+import RotatePhone from "./components/Touch/RotatePhone";
+import { useDevice } from "../hooks/useDevice";
+import { usePointerLock } from "../hooks/usePointerLock";
 
 const PAGES: GamePage[] = ["title", "queue", "play", "city", "summary"];
 const AUTOSAVE_MS = 8000;
@@ -97,6 +101,8 @@ export default function SantaRush() {
   runRef.current = run;
   const lastSpot = useRef(0);
   const finishing = useRef(false);
+
+  const { isPhone, portrait } = useDevice();
 
   const sleighSpot = useMemo(() => world?.landmarks.find((l) => l.type === "sleigh") ?? null, [world]);
 
@@ -593,6 +599,10 @@ export default function SantaRush() {
     if (dialogue && nearest !== dialogue.villager_id) setDialogue(null);
   }, [nearest, dialogue]);
 
+  // desktop mouse-aim: cursor captured while playing, freed for dialogue and menus
+  const aiming = !isPhone && (page === "play" || page === "city") && !dialogue;
+  const mouseLocked = usePointerLock(aiming);
+
   const nearestVillager = useMemo(() => (nearest ? villagerById(nearest) : undefined), [nearest, villagerById]);
   const delivered = useMemo(() => new Set(run?.delivered_houses ?? []), [run?.delivered_houses]);
 
@@ -683,8 +693,21 @@ export default function SantaRush() {
           flying={!!flightStart}
           onBoard={() => void boardSleigh()}
           online={online}
+          isPhone={isPhone}
         />
       )}
+      {isPhone && !dialogue && ((page === "play" && save) || (page === "city" && run)) && (
+        <TouchControls mode={page === "city" || flightStart ? "fly" : "walk"} canDrop={page === "city" && !!target} />
+      )}
+      {aiming && !mouseLocked && (
+        <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center">
+          <div className="panel px-3 py-1.5 text-xs text-text-muted">
+            Click the world to aim with your mouse · <span className="keycap !h-5 text-[10px]">Ctrl</span> or{" "}
+            <span className="keycap !h-5 text-[10px]">Esc</span> frees the cursor
+          </div>
+        </div>
+      )}
+      {isPhone && portrait && <RotatePhone />}
       {page === "summary" && summary && save && (
         <SummaryScreen username={save.username} run={summary.run} returned={summary.returned} leaderboard={leaderboard} onBack={backToVillage} />
       )}

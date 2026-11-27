@@ -32,9 +32,11 @@ export interface HudProps {
   onBoard: () => void;
   /** Usernames of everyone in the world (incl. this player). */
   online: string[];
+  /** Phone layout: touch controls, panels start collapsed, no keyboard help. */
+  isPhone?: boolean;
 }
 
-export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online }: HudProps) {
+export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false }: HudProps) {
   const [helpOpen, setHelpOpen] = useState(false);
   const activeTasks = world.quests.filter((q) => save.quests[q.quest_id] === "active").length;
   const speaker = dialogue ? world.villagers.find((v) => v.villager_id === dialogue.villager_id) : undefined;
@@ -42,7 +44,7 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
   return (
     <div className="pointer-events-none absolute inset-0 p-4">
       <div className="flex items-start justify-between gap-4">
-        <SidePanels gifts={save.gifts} activeTasks={activeTasks} online={online.length}>
+        <SidePanels gifts={save.gifts} activeTasks={activeTasks} online={online.length} defaultCollapsed={isPhone}>
           <SackMeter world={world} save={save} />
           <QuestLog world={world} save={save} board={board} />
           <section className="panel pointer-events-auto px-4 py-2.5" aria-label="Santas online">
@@ -66,7 +68,9 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
         {flying ? (
           <div className="panel px-4 py-2.5 text-center text-sm">
             <span className="font-bold text-accent">Fly into the glowing portal above the village.</span>
-            <span className="block text-xs text-text-muted">W/S speed · A/D steer · Space climb · Shift dive</span>
+            <span className="block text-xs text-text-muted">
+              {isPhone ? "Joystick to fly · drag to steer · Up / Down buttons" : "Mouse or A/D to steer · W/S speed · Space climb · Shift dive"}
+            </span>
           </div>
         ) : dialogue && speaker ? (
           <DialogueBox villager={speaker} dialogue={dialogue} onChoose={onChoose} />
@@ -93,14 +97,14 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
         )}
       </div>
 
-      <ControlsHelp
+      {!isPhone && <ControlsHelp
         open={helpOpen}
         onToggle={() => setHelpOpen((o) => !o)}
         muted={muted}
         onToggleMute={onToggleMute}
         quality={quality}
         onToggleQuality={onToggleQuality}
-      />
+      />}
     </div>
   );
 }

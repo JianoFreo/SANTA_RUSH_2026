@@ -42,7 +42,7 @@ export default function CityCanvas({ city, runtime, delivered, quality, locked, 
       dpr={high ? [1, 1.75] : [0.75, 1]}
       camera={{ fov: 58, near: 0.1, far: 700, position: [0, 60, 120] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
-      className="absolute inset-0"
+      className="absolute inset-0 touch-none"
     >
       <Suspense fallback={null}>
         <Environment runtime={runtime} high={high} />
