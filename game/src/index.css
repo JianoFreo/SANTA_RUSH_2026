@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+/* Primitive palette, then semantic tokens by intent. Components use the semantic names. */
+@theme {
+  --color-night-950: #070d1c;
+  --color-night-900: #0d1830;
+  --color-night-800: #16244a;
+  --color-night-700: #22346a;
+  --color-frost-50: #f4f8ff;
+  --color-frost-200: #cfdcf2;
+  --color-frost-400: #9fb3d6;
+  --color-ember-300: #ffd88a;
+  --color-ember-400: #ffc65c;
+  --color-ember-500: #f0a830;
+  --color-berry-400: #ef5a6a;
+  --color-berry-600: #b22536;
+  --color-pine-400: #5fd39a;
+  --color-pine-600: #2f8a5c;
+
+  --color-surface: rgb(13 24 48 / 0.82);
+  --color-surface-raised: rgb(22 36 74 / 0.92);
+  --color-line: rgb(207 220 242 / 0.16);
+  --color-text: var(--color-frost-50);
+  --color-text-muted: var(--color-frost-400);
+  --color-accent: var(--color-ember-400);
+  --color-accent-strong: var(--color-ember-500);
+  --color-danger: var(--color-berry-400);
+  --color-success: var(--color-pine-400);
+
+  --font-display: "Georgia", "Iowan Old Style", "Palatino Linotype", serif;
+  --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  --animate-toast-in: toast-in 240ms ease-out;
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@utility panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+}
+
+@utility keycap {
+  display: inline-flex;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0 0.4rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid var(--color-line);
+  border-bottom-width: 3px;
+  background: var(--color-surface-raised);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-night-950);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 1ms !important;
+  }
+}
