@@ -26,7 +26,7 @@ const SACK_TILT: [number, number, number] = [0.42, 0, 0.22];
 /** The sack's centre sits behind the pivot (in sack units, so it stays against the back as it grows). */
 const SACK_OFFSET: [number, number, number] = [0, 0, -0.5];
 /** Big even when nearly empty, and properly heavy when full. */
-const sackScale = (fill: number) => 1 + fill * 0.4;
+const sackScale = (fill: number) => 0.78 + fill * 0.32;
 
 /** Uses public/models/santa.glb when present, else the procedural sculpt. */
 export default function SantaModel(props: Props) {
