@@ -546,6 +546,7 @@ export const spawns: Spawn[] = [
 export const world: World = {
   name: "Evergleam Village",
   bounds: 172,
+  bounds_east: 600,
   gifts_goal: quests.reduce((sum, q) => sum + q.reward_gifts, 0),
   villagers,
   items,

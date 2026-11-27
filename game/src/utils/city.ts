@@ -71,7 +71,12 @@ export interface CityIndex {
   floorAt: (x: number, z: number) => number;
   /** A chimney whose opening catches a gift at (x, y, z), if any (skips delivered). */
   chimneyCatch: (x: number, y: number, z: number, delivered: Set<string>) => CityHouse | null;
+  /** On foot: the undelivered chimney Santa is standing beside on a roof, if any. */
+  chimneyBeside: (x: number, y: number, z: number, delivered: Set<string>) => CityHouse | null;
 }
+
+/** On foot, how close to a chimney (m, horizontally) Santa must stand to drop a gift in. */
+export const ON_FOOT_REACH = 2.8;
 
 /** Bucket houses by grid cell so per-frame lookups only touch a handful. */
 export function buildCityIndex(houses: CityHouse[]): CityIndex {
@@ -97,6 +102,20 @@ export function buildCityIndex(houses: CityHouse[]): CityIndex {
         if (Math.hypot(x - h.chimney.x, z - h.chimney.z) < CATCH_RADIUS && y <= h.chimney.top + 0.4 && y >= h.chimney.top - 1.6) return h;
       }
       return null;
+    },
+    chimneyBeside: (x, y, z, delivered) => {
+      let best: CityHouse | null = null;
+      let bestD = ON_FOOT_REACH;
+      for (const h of near(x, z)) {
+        if (delivered.has(h.house_id)) continue;
+        const d = Math.hypot(x - h.chimney.x, z - h.chimney.z);
+        // standing on the roof up by the stack, not in the street below
+        if (d < bestD && y > h.chimney.top - 5 && y < h.chimney.top + 2) {
+          best = h;
+          bestD = d;
+        }
+      }
+      return best;
     },
   };
 }

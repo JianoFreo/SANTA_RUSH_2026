@@ -80,14 +80,16 @@ export default function Sleigh({ parked, lanterns, sackFill, taken }: Props) {
 }
 
 /** A sleigh in the air: hull, Santa at the reins and a galloping team. */
-export function FlyingSleigh({ sackFill = 0.5 }: { sackFill?: number }) {
+export function FlyingSleigh({ sackFill = 0.5, empty = false }: { sackFill?: number; /** Parked, Santa out walking. */ empty?: boolean }) {
   const santaMotion = useMotion();
   return (
     <group>
       <SleighBody lanterns sackFill={sackFill} />
-      <group position={[0, 1.08, -1.0]}>
-        <SantaModel motion={santaMotion} sackFill={0} seated />
-      </group>
+      {!empty && (
+        <group position={[0, 1.08, -1.0]}>
+          <SantaModel motion={santaMotion} sackFill={0} seated />
+        </group>
+      )}
       {[0, 1].map((row) =>
         [-0.9, 0.9].map((x) => (
           <group key={`${row}${x}`} position={[x, 0.2, 5 + row * 2.6]}>

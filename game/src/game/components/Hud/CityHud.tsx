@@ -1,8 +1,8 @@
 // Heads-up display for a delivery night: what's left in the sack, the night clock,
 // busts, the chimney prompt and a top-down map of the rooftops and searchlights.
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Runtime, Toast } from "../../../interface/Game";
-import type { City, CityRun } from "../../../interface/World";
+import type { City, CityHouse, CityRun } from "../../../interface/World";
 import { kidsAwake, SPOT_RADIUS, towerSpot } from "../../../utils/city";
 import Toasts from "./Hud/Toasts";
 import FlightGauge from "./FlightGauge";
@@ -15,8 +15,14 @@ interface Props {
 
   bustFlash: number;
   toasts: Toast[];
-  /** Drop a gift (E / touch button). */
-  onDrop: () => void;
+  /** The E action: drop a gift, climb out, deliver on foot, or board. */
+  onAction: () => void;
+  /** On foot (landed and climbed out). */
+  walking?: boolean;
+  /** On foot beside an undelivered chimney. */
+  nearChimney?: CityHouse | null;
+  /** On foot beside the parked sleigh. */
+  nearSleigh?: boolean;
   /** Phones: touch controls carry Drop; keep the bottom clear for them. */
   isPhone?: boolean;
   onEnd: () => void;
@@ -104,15 +110,93 @@ function CityMap({
   );
 }
 
+function Prompt({ onClick, tone = "accent", children }: { onClick: () => void; tone?: "accent" | "danger"; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`panel pointer-events-auto flex items-center gap-3 px-4 py-2 text-sm ${tone === "danger" ? "border-danger/70" : "border-accent/70"}`}
+    >
+      <span className="keycap">E</span>
+      {children}
+    </button>
+  );
+}
+
+function BottomBar({
+  runtime,
+  run,
+  now,
+  isPhone,
+  walking,
+  nearChimney,
+  nearSleigh,
+  onAction,
+}: {
+  runtime: RefObject<Runtime>;
+  run: CityRun | null;
+  now: number;
+  isPhone: boolean;
+  walking: boolean;
+  nearChimney: CityHouse | null;
+  nearSleigh: boolean;
+  onAction: () => void;
+}) {
+  const f = runtime.current.flight;
+  const stopped = f.onGround && f.speed <= 3;
+  let prompt: ReactNode = null;
+  if (walking) {
+    if (nearChimney && run) {
+      const awake = kidsAwake(nearChimney, now / 1000 + runtime.current.serverOffset);
+      prompt = awake ? (
+        <Prompt onClick={onAction} tone="danger">
+          <span className="font-bold text-danger">The lights are on in there. Wait for them to go out, or you'll be busted!</span>
+        </Prompt>
+      ) : (
+        <Prompt onClick={onAction}>
+          Drop a gift down this chimney <span className="text-text-muted">({nearChimney.house_id})</span>
+        </Prompt>
+      );
+    } else if (nearSleigh) {
+      prompt = <Prompt onClick={onAction}>Climb back into the sleigh</Prompt>;
+    } else if (!isPhone) {
+      prompt = (
+        <div className="panel px-4 py-1.5 text-xs text-text-muted">
+          {run ? "Walk up beside a gold-marked chimney · " : ""}WASD walk · Shift run · Space hop · back to the sleigh to fly
+        </div>
+      );
+    }
+  } else if (stopped) {
+    prompt = <Prompt onClick={onAction}>Climb out and walk</Prompt>;
+  } else if (run && !isPhone) {
+    prompt = (
+      <Prompt onClick={onAction}>
+        Drop a gift <span className="text-text-muted">(green ring = chimney)</span>
+      </Prompt>
+    );
+  } else if (!run && !isPhone) {
+    prompt = <div className="panel px-4 py-1.5 text-xs text-text-muted">Mouse or A/D bank · Space/Shift throttle · W/S pitch · land and stop, E to walk</div>;
+  }
+  return (
+    <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-2">
+      {!walking && <FlightGauge runtime={runtime} compact={isPhone} />}
+      {prompt}
+    </div>
+  );
+}
+
 export default function CityHud({
   city,
   run,
   runtime,
   bustFlash,
   toasts,
-  onDrop,
+  onAction,
   onEnd,
   isPhone = false,
+  walking = false,
+  nearChimney = null,
+  nearSleigh = false,
 }: Props) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -133,8 +217,8 @@ export default function CityHud({
             <p className="mt-1 text-sm text-accent">Free flight</p>
             <p className="mt-1 text-xs leading-snug text-text-muted">
               Your sack is empty, so there is nothing to deliver tonight.
-              Explore the rooftops, practise landing on the runway, then fly
-              through the portal in the northern sky to go home.
+              Explore, land on the runway or a flat roof and walk around, then
+              fly through the portal in the northern sky to go home.
             </p>
             <button
               type="button"
@@ -147,14 +231,7 @@ export default function CityHud({
           <CityMap city={city} run={null} runtime={runtime} />
         </div>
         <Toasts toasts={toasts} />
-        <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-2">
-          <FlightGauge runtime={runtime} compact={isPhone} />
-          {!isPhone && (
-            <div className="panel px-4 py-1.5 text-xs text-text-muted">
-              Mouse or A/D bank · W/S throttle · Space/Shift pitch
-            </div>
-          )}
-        </div>
+        <BottomBar runtime={runtime} run={null} now={now} isPhone={isPhone} walking={walking} nearChimney={null} nearSleigh={nearSleigh} onAction={onAction} />
       </div>
     );
   }
@@ -211,10 +288,10 @@ export default function CityHud({
             </div>
           </div>
           <p className="mt-2 text-xs leading-snug text-text-muted">
-            Fly over a gold marker and press E to drop a gift: the ring shows
-            where it will land and turns green over a chimney. Never drop into a
-            lit window, and stay above the searchlights. The portal home is in
-            the northern sky.
+            Drop gifts from the air (E: the ring turns green over a chimney), or
+            land on a roof, climb out and drop one in by hand. Never pick a
+            house with lit windows, and keep out of the searchlights. The portal
+            home is in the northern sky.
           </p>
           <button
             type="button"
@@ -229,21 +306,16 @@ export default function CityHud({
 
       <Toasts toasts={toasts} />
 
-      <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-2">
-        <FlightGauge runtime={runtime} compact={isPhone} />
-        {!isPhone && (
-          <button
-            type="button"
-            onClick={onDrop}
-            disabled={sack <= 0}
-            className="panel pointer-events-auto flex items-center gap-3 px-4 py-2 text-sm disabled:opacity-60"
-          >
-            <span className="keycap">E</span>
-            Drop a gift{" "}
-            <span className="text-text-muted">(green ring = chimney)</span>
-          </button>
-        )}
-      </div>
+      <BottomBar
+        runtime={runtime}
+        run={run}
+        now={now}
+        isPhone={isPhone}
+        walking={walking}
+        nearChimney={nearChimney}
+        nearSleigh={nearSleigh}
+        onAction={onAction}
+      />
     </div>
   );
 }

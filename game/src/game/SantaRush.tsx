@@ -19,6 +19,7 @@ import type { BoardEntry, CityHouse, CityRun, LeaderboardRow, Spawn, World } fro
 import { gameApi } from "./gameApi";
 import { PORTAL } from "./components/World/Portal";
 import { sleighVelocity } from "./components/City/CityCanvas/GiftDrops";
+import type { Pose } from "./components/City/CityCanvas/CityWalker";
 import { VILLAGE_RUNWAY } from "../utils/runway";
 import { openingDialogue } from "./dialogue";
 import WorldCanvas, { type Quality } from "./components/World/WorldCanvas";
@@ -89,6 +90,10 @@ export default function SantaRush() {
   // flight + city
   const [flightStart, setFlightStart] = useState<FlightStart | null>(null);
   const [cityStart, setCityStart] = useState<FlightStart | null>(null);
+  /** On foot in the city: where Santa stepped out and where the sleigh is parked. */
+  const [cityWalk, setCityWalk] = useState<{ start: Pose; sleigh: Pose } | null>(null);
+  const [nearChimney, setNearChimney] = useState<CityHouse | null>(null);
+  const [nearCitySleigh, setNearCitySleigh] = useState(false);
   const [run, setRun] = useState<CityRun | null>(null);
   const [bustFlash, setBustFlash] = useState(0);
   const [summary, setSummary] = useState<{ run: CityRun; returned: number } | null>(null);
@@ -475,7 +480,7 @@ export default function SantaRush() {
       setDialogue(null);
       setFlightStart(takeoff);
       sfx.quest();
-      toast("Free flight! W for throttle, roll down the runway, then pull up with Space or the mouse.", "success");
+      toast("Free flight! Space for throttle, roll down the runway, then pull up with W or the mouse.", "success");
       return;
     }
     try {
@@ -497,6 +502,7 @@ export default function SantaRush() {
     runtime.current.scene = "city";
     runtime.current.drops = [];
     setFlightStart(null);
+    setCityWalk(null);
     if (world) {
       setCityStart({ ...world.city.spawn, heading: Math.PI, speed: 26, throttle: 0.75, onGround: false });
     }
@@ -516,7 +522,7 @@ export default function SantaRush() {
     if (!f.onGround || f.speed > 3) {
       if (Date.now() - lastHint.current > 2500) {
         lastHint.current = Date.now();
-        toast("Land first: touch down gently and roll to a stop (S brakes), then press E.");
+        toast("Land first: touch down gently and roll to a stop (Shift brakes), then press E.");
       }
       return;
     }
@@ -561,21 +567,62 @@ export default function SantaRush() {
     setTimeout(() => setBustFlash(0), 700);
   }, []);
 
-  /** E in the city: drop a gift. It falls with the sleigh's momentum (see GiftDrops). */
-  const dropGift = useCallback(() => {
+  /** Is there a gift left that isn't already falling? (1 s between drops.) */
+  const canDropNow = useCallback(() => {
     const r = runRef.current;
+    if (!r) return false;
+    return r.delivered + runtime.current.drops.length < r.gifts_taken && Date.now() - lastDrop.current >= 1000;
+  }, []);
+
+  /**
+   * E in the city. Flying: drop a gift (it falls with the sleigh's momentum, see
+   * GiftDrops). Landed and stopped: climb out. On foot: drop the gift down the chimney
+   * beside you, or climb back into the sleigh.
+   */
+  const cityAction = useCallback(() => {
     const rt = runtime.current;
-    if (!r) return;
-    if (rt.flight.onGround) {
-      toast("Take off first: throttle up (W) and pull up (Space).");
+    const r = runRef.current;
+    if (cityWalk) {
+      if (nearChimney && r) {
+        if (!canDropNow()) return;
+        lastDrop.current = Date.now();
+        // lift the gift over the stack and let it drop in: the same path as a sleigh drop
+        const c = nearChimney.chimney;
+        rt.drops.push({ id: lastDrop.current, x: c.x, y: c.top + 1.4, z: c.z, vx: 0, vy: 1.5, vz: 0 });
+        sfx.talk();
+        return;
+      }
+      if (nearCitySleigh) {
+        const s = cityWalk.sleigh;
+        setCityWalk(null);
+        setCityStart({ x: s.x, y: s.y, z: s.z, heading: s.heading, speed: 0, throttle: 0, onGround: true });
+        sfx.quest();
+        return;
+      }
       return;
     }
-    if (r.delivered + rt.drops.length >= r.gifts_taken || Date.now() - lastDrop.current < 1000) return;
+    const f = rt.flight;
+    if (f.onGround) {
+      if (f.speed > 3) {
+        if (Date.now() - lastHint.current > 2500) {
+          lastHint.current = Date.now();
+          toast("Roll to a stop first (throttle all the way down), then press E to climb out.");
+        }
+        return;
+      }
+      // park and step out beside the sleigh
+      const side = { x: Math.cos(f.heading) * 2.6, z: -Math.sin(f.heading) * 2.6 };
+      const sleigh = { x: f.x, y: f.y, z: f.z, heading: f.heading };
+      setCityWalk({ start: { x: f.x + side.x, y: f.y, z: f.z + side.z, heading: f.heading }, sleigh });
+      toast(r ? "On foot! Walk up beside a chimney and press E to drop a gift in. Back to the sleigh and E to fly." : "On foot! Explore, then walk back to the sleigh and press E to fly.");
+      return;
+    }
+    if (!r || !canDropNow()) return;
     lastDrop.current = Date.now();
     const { vx, vy, vz } = sleighVelocity(rt);
-    rt.drops.push({ id: lastDrop.current, x: rt.flight.x, y: rt.flight.y - 1, z: rt.flight.z, vx, vy, vz });
+    rt.drops.push({ id: lastDrop.current, x: f.x, y: f.y - 1, z: f.z, vx, vy, vz });
     sfx.talk();
-  }, [toast]);
+  }, [cityWalk, nearChimney, nearCitySleigh, canDropNow, toast]);
 
   const onGiftHit = useCallback(
     async (house: CityHouse, point: { x: number; y: number; z: number }) => {
@@ -677,6 +724,7 @@ export default function SantaRush() {
     const rt = runtime.current;
     rt.drops = [];
     if (page === "city" && world) {
+      setCityWalk(null);
       const rw = world.city.runway;
       setCityStart({ x: rw.x1 + 10, y: 0, z: rw.z, heading: Math.PI / 2, speed: 0, throttle: 0, onGround: true });
     } else if (sleighSpot) {
@@ -705,7 +753,7 @@ export default function SantaRush() {
       if (e.target instanceof HTMLInputElement) return;
       if (e.code === "KeyM") toggleMute();
       if (page === "city") {
-        if (e.code === "KeyE" || e.code === "Enter") dropGift();
+        if (e.code === "KeyE" || e.code === "Enter") cityAction();
         return;
       }
       if (page === "play" && flightStart) {
@@ -726,7 +774,7 @@ export default function SantaRush() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [page, flightStart, dialogue, nearest, nearSleigh, choose, openDialogue, toggleMute, dropGift, boardSleigh, land]);
+  }, [page, flightStart, dialogue, nearest, nearSleigh, choose, openDialogue, toggleMute, cityAction, boardSleigh, land]);
 
   // walking away ends the conversation
   useEffect(() => {
@@ -775,6 +823,9 @@ export default function SantaRush() {
             sackFill={run ? Math.min(1, (run.gifts_taken - run.delivered) / Math.max(1, run.gifts_taken)) : 0}
             deliveries={!!run}
             flightStart={cityStart}
+            walk={cityWalk}
+            onNearChimney={setNearChimney}
+            onNearSleigh={setNearCitySleigh}
             onHit={(h, pt) => void onGiftHit(h, pt)}
             onMiss={onGiftMiss}
             onSpotted={onSpotted}
@@ -787,9 +838,12 @@ export default function SantaRush() {
             runtime={runtime}
             bustFlash={bustFlash}
             toasts={toasts}
-            onDrop={dropGift}
+            onAction={cityAction}
             onEnd={flyHome}
             isPhone={isPhone}
+            walking={!!cityWalk}
+            nearChimney={nearChimney}
+            nearSleigh={nearCitySleigh}
           />
         </>
       ) : (
@@ -860,9 +914,9 @@ export default function SantaRush() {
       {isPhone && !dialogue && ((page === "play" && save) || page === "city") && (
         <TouchControls
           runtime={runtime}
-          mode={page === "city" || flightStart ? "fly" : "walk"}
-          canDrop={page === "city" && !!run}
-          canLand={page === "play" && !!flightStart}
+          mode={(page === "city" && !cityWalk) || (page === "play" && flightStart) ? "fly" : "walk"}
+          canDrop={page === "city" && !cityWalk && !!run}
+          canLand={(page === "play" && !!flightStart) || (page === "city" && !cityWalk)}
         />
       )}
       {aiming && !mouseLocked && aimHint !== "hidden" && (

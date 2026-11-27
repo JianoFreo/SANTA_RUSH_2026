@@ -172,7 +172,7 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
 
     // steep slopes: you cannot climb the valley walls
     const b = world.bounds;
-    next.x = Math.max(-b, Math.min(b, next.x));
+    next.x = Math.max(-b, Math.min(world.bounds_east ?? b, next.x));
     next.z = Math.max(-b, Math.min(b, next.z));
     const rise = heightAt(next.x, next.z) - heightAt(p.x, p.z);
     const run2d = Math.hypot(next.x - p.x, next.z - p.z);

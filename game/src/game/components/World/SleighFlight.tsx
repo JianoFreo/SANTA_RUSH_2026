@@ -1,7 +1,7 @@
 // Flying the sleigh like a plane (arcade).
-//   W / S          throttle up / down (on the ground S also brakes)
+//   Space / Shift  throttle up / down (on the ground Shift also brakes)
 //   A / D          bank -> turn (on the ground: steer)
-//   Space / Shift  pull up / push down
+//   W / S          pull up / push down
 //   Mouse (once Ctrl captures it) moves an aim point; the sleigh banks and
 //   pitches toward it by itself, like a mouse-aim flight game. Keys override it.
 // Take off: throttle up along a runway, pull up once fast enough (it also lifts
@@ -40,9 +40,16 @@ export const STALL_SPEED = 9;
 const GRAVITY = 9.8;
 /** Radians of aim per pixel of mouse movement. */
 const AIM_SENSITIVITY = 0.0028;
+/** Chase camera, matching the walking camera's slightly-above, over-the-shoulder angle. */
+const CAM_PITCH = 0.24;
+const CAM_DIST = 11;
+const CAM_SHOULDER = 2.2;
+const CAM_HEIGHT = 2.2;
+const CAM_LOOK_AHEAD = 8;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const shiftDown = (k: Set<string>) => k.has("ShiftLeft") || k.has("ShiftRight") || k.has("KeyC");
 
 export default function SleighFlight({ runtime, active, start, floorAt, ceiling, bounds, sackFill, onFrame, onCrash }: Props) {
   const group = useRef<Group>(null);
@@ -73,8 +80,8 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
     rt.mode = "fly";
     crashed.current = false;
     aim.current = { yaw: start.heading, pitch: start.onGround ? 0 : 0.05 };
-    camPos.current.set(start.x - Math.sin(start.heading) * 18, start.y + 7, start.z - Math.cos(start.heading) * 18);
-    camLook.current.set(start.x, start.y, start.z);
+    camPos.current.set(start.x - Math.sin(start.heading) * CAM_DIST, start.y + CAM_HEIGHT + 2.5, start.z - Math.cos(start.heading) * CAM_DIST);
+    camLook.current.set(start.x, start.y + CAM_HEIGHT, start.z);
     return () => {
       rt.mode = "walk";
     };
@@ -94,12 +101,12 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
     let keyBank = false;
     let keyPitch = false;
     if (active && !crashed.current) {
-      if (k.has("KeyW") || k.has("ArrowUp")) f.throttle = Math.min(1, f.throttle + 0.8 * dt);
-      if (k.has("KeyS") || k.has("ArrowDown")) f.throttle = Math.max(0, f.throttle - 0.9 * dt);
+      if (k.has("Space")) f.throttle = Math.min(1, f.throttle + 0.8 * dt);
+      if (shiftDown(k)) f.throttle = Math.max(0, f.throttle - 0.9 * dt);
       if (k.has("KeyA") || k.has("ArrowLeft")) bankIn += 1;
       if (k.has("KeyD") || k.has("ArrowRight")) bankIn -= 1;
-      if (k.has("Space")) pitchIn += 1;
-      if (k.has("ShiftLeft") || k.has("ShiftRight") || k.has("KeyC")) pitchIn -= 1;
+      if (k.has("KeyW") || k.has("ArrowUp")) pitchIn += 1;
+      if (k.has("KeyS") || k.has("ArrowDown")) pitchIn -= 1;
       // the touch flight stick is analog: a small push banks gently
       if (Math.abs(flightStick.bank) > 0.05) bankIn = flightStick.bank;
       if (Math.abs(flightStick.pitch) > 0.05) pitchIn = flightStick.pitch;
@@ -125,14 +132,31 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
       f.speed += (target - f.speed) * 0.45 * dt;
       f.speed -= 1.2 * dt; // rolling friction
       if (f.throttle < 0.05) f.speed -= 5 * dt; // throttle closed: wheel brakes
-      if (active && (k.has("KeyS") || k.has("ArrowDown")) && f.throttle === 0) f.speed -= 14 * dt; // brakes
+      if (active && shiftDown(k) && f.throttle === 0) f.speed -= 14 * dt; // brakes
       f.speed = Math.max(0, f.speed);
       f.heading += bankIn * 0.9 * dt * Math.min(1, f.speed / 5);
       f.pitch += (0 - f.pitch) * Math.min(1, dt * 6);
       f.roll += (0 - f.roll) * Math.min(1, dt * 6);
-      f.x += Math.sin(f.heading) * f.speed * dt;
-      f.z += Math.cos(f.heading) * f.speed * dt;
-      f.y = floorAt(f.x, f.z);
+      const gx = f.x + Math.sin(f.heading) * f.speed * dt;
+      const gz = f.z + Math.cos(f.heading) * f.speed * dt;
+      const floorNext = floorAt(gx, gz);
+      if (floorNext - f.y > 1.2) {
+        // rolled into a wall or a chimney: a bump at taxi speed, a crash when fast
+        if (f.speed > 7) {
+          crash();
+          return;
+        }
+        f.speed = 0;
+      } else {
+        f.x = gx;
+        f.z = gz;
+        if (f.y - floorNext > 1) {
+          // rolled off a roof edge: now we're flying (or falling, if too slow)
+          f.onGround = false;
+        } else {
+          f.y = floorNext;
+        }
+      }
       f.vy = 0;
       // lift off: pull up past take-off speed, or it rotates by itself a bit faster
       if ((f.speed >= TAKEOFF_SPEED && pitchIn > 0.2) || f.speed >= TAKEOFF_SPEED + 7) {
@@ -220,14 +244,25 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
       body.current.position.y = f.onGround ? 0 : Math.sin(state.clock.elapsedTime * 1.7) * 0.12;
     }
 
-    // chase camera: behind the aim direction, so you look where you're steering
-    const back = 13 + f.speed * 0.12;
+    // chase camera: the same low over-the-shoulder angle as walking (GTA-style),
+    // behind the aim direction so you look where you're steering
     const fx = Math.sin(am.yaw);
     const fz = Math.cos(am.yaw);
-    const target = new Vector3(f.x - fx * back, f.y + 5 - Math.sin(am.pitch) * 5, f.z - fz * back);
-    target.y = Math.max(target.y, floorAt(target.x, target.z) + 2);
-    camPos.current.lerp(target, 1 - Math.exp(-dt * 4));
-    camLook.current.lerp(new Vector3(f.x + fx * 10, f.y + 1.5 + Math.sin(am.pitch) * 10, f.z + fz * 10), 1 - Math.exp(-dt * 6));
+    const sx = f.x - fz * CAM_SHOULDER; // shoulder point, to the sleigh's right
+    const sz = f.z + fx * CAM_SHOULDER;
+    const back = CAM_DIST + f.speed * 0.08;
+    const camPitch = CAM_PITCH - am.pitch * 0.5; // aiming up drops the camera so you can see up
+    const target = new Vector3(
+      sx - fx * Math.cos(camPitch) * back,
+      f.y + CAM_HEIGHT + Math.sin(camPitch) * back,
+      sz - fz * Math.cos(camPitch) * back,
+    );
+    target.y = Math.max(target.y, floorAt(target.x, target.z) + 1.5);
+    camPos.current.lerp(target, 1 - Math.exp(-dt * 5));
+    camLook.current.lerp(
+      new Vector3(sx + fx * CAM_LOOK_AHEAD, f.y + CAM_HEIGHT - 0.2 + Math.sin(am.pitch) * CAM_LOOK_AHEAD, sz + fz * CAM_LOOK_AHEAD),
+      1 - Math.exp(-dt * 8),
+    );
     state.camera.position.copy(camPos.current);
     state.camera.lookAt(camLook.current);
 

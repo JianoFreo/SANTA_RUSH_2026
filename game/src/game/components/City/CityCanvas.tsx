@@ -1,5 +1,6 @@
-// The delivery city, reached through the portal. Fly over the rooftops, drop gifts
-// into chimneys, land on the runway, and leave through the portal in the north sky.
+// The delivery city, reached through the portal. Fly over the rooftops and drop gifts
+// into chimneys, or land (runway, street or a flat roof), climb out and walk up to a
+// chimney. Leave through the portal in the northern sky.
 import { Suspense, useMemo, type RefObject } from "react";
 import { Canvas } from "@react-three/fiber";
 import type { FlightStart, Runtime } from "../../../interface/Game";
@@ -16,6 +17,7 @@ import CityGround from "./CityCanvas/CityGround";
 import CityHouses from "./CityCanvas/CityHouses";
 import Watchtowers from "./CityCanvas/Watchtowers";
 import GiftDrops from "./CityCanvas/GiftDrops";
+import CityWalker, { type Pose } from "./CityCanvas/CityWalker";
 
 interface Props {
   city: City;
@@ -27,6 +29,10 @@ interface Props {
   /** A delivery night (markers, sight, drops); false = free flight. */
   deliveries: boolean;
   flightStart: FlightStart;
+  /** On foot: where Santa stepped out, and where the sleigh is parked. null = flying. */
+  walk: { start: Pose; sleigh: Pose } | null;
+  onNearChimney: (house: CityHouse | null) => void;
+  onNearSleigh: (near: boolean) => void;
   onHit: (house: CityHouse, point: { x: number; y: number; z: number }) => void;
   onMiss: () => void;
   /** A searchlight is on the sleigh. */
@@ -37,9 +43,20 @@ interface Props {
 }
 
 export default function CityCanvas(props: Props) {
-  const { city, runtime, delivered, quality, locked, sackFill, deliveries, flightStart, onHit, onMiss, onSpotted, onPortalHome, onCrash } = props;
+  const { city, runtime, delivered, quality, locked, sackFill, deliveries, flightStart, walk, onHit, onMiss, onSpotted, onPortalHome, onCrash, onNearChimney, onNearSleigh } =
+    props;
   const high = quality === "high";
   const index = useMemo(() => buildCityIndex(city.houses), [city.houses]);
+
+  // searchlights find you below their height, flying or on foot
+  const checkSpotted = (p: { x: number; y: number; z: number }) => {
+    if (p.y >= SPOT_CEILING) return;
+    const t = Date.now() / 1000 + runtime.current.serverOffset;
+    for (const tower of city.towers) {
+      const s = towerSpot(tower, t);
+      if (Math.hypot(p.x - s.x, p.z - s.z) < SPOT_RADIUS) onSpotted(tower.tower_id);
+    }
+  };
 
   return (
     <Canvas
@@ -59,6 +76,22 @@ export default function CityCanvas(props: Props) {
         <Portal open at={city.portal} />
         <RemotePlayers runtime={runtime} scene="city" />
         <GiftDrops runtime={runtime} index={index} delivered={delivered} sight={deliveries} onHit={onHit} onMiss={onMiss} />
+        {walk ? (
+          <CityWalker
+            runtime={runtime}
+            active={!locked}
+            start={walk.start}
+            sleigh={walk.sleigh}
+            index={index}
+            delivered={delivered}
+            deliveries={deliveries}
+            bounds={city.bounds}
+            sackFill={sackFill}
+            onNearChimney={onNearChimney}
+            onNearSleigh={onNearSleigh}
+            onFrame={checkSpotted}
+          />
+        ) : (
         <SleighFlight
           runtime={runtime}
           active={!locked}
@@ -71,15 +104,10 @@ export default function CityCanvas(props: Props) {
           onFrame={(p) => {
             const d = Math.hypot(p.x - city.portal.x, p.y - city.portal.y, p.z - city.portal.z);
             if (d < city.portal.radius) onPortalHome();
-            if (p.y < SPOT_CEILING) {
-              const t = Date.now() / 1000 + runtime.current.serverOffset;
-              for (const tower of city.towers) {
-                const s = towerSpot(tower, t);
-                if (Math.hypot(p.x - s.x, p.z - s.z) < SPOT_RADIUS) onSpotted(tower.tower_id);
-              }
-            }
+            checkSpotted(p);
           }}
         />
+        )}
         <Snowfall />
         {high && <PostFX />}
       </Suspense>

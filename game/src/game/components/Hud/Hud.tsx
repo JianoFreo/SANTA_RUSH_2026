@@ -75,7 +75,7 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
             <div className={`panel px-4 py-1.5 text-center text-xs text-text-muted ${isPhone ? "hidden" : ""}`}>
               {delivering ? "Fly to the portal past the far end of the runway to deliver" : "Free flight: anywhere you like, or the portal to the city"}
               {" · "}
-              {isPhone ? "left stick banks and pitches · throttle lever on the right · drag the screen to aim · land, stop, Get out" : "A/D or mouse bank · W/S throttle · Space/Shift pitch · land, stop, E to get out"}
+              {isPhone ? "left stick banks and pitches · throttle lever on the right · drag the screen to aim · land, stop, Get out" : "A/D or mouse bank · Space/Shift throttle · W/S pitch · land, stop, E to get out"}
             </div>
           </div>
         ) : dialogue && speaker ? (

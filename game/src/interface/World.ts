@@ -88,6 +88,8 @@ export interface Landmark {
 export interface World {
   name: string;
   bounds: number;
+  /** The valley runs further east (the airfield): walkable x goes up to here. */
+  bounds_east: number;
   gifts_goal: number;
   villagers: Villager[];
   items: Item[];

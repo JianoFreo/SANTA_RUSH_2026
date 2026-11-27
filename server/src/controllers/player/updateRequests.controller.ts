@@ -12,7 +12,7 @@ export async function updatePosition(
   const save = res.locals.save;
   const { x, z, heading } = req.body?.position ?? {};
   const valid = [x, z, heading].every((n) => typeof n === "number" && Number.isFinite(n));
-  if (!valid || Math.abs(x!) > world.bounds || Math.abs(z!) > world.bounds) {
+  if (!valid || x! < -world.bounds || x! > world.bounds_east || Math.abs(z!) > world.bounds) {
     res.status(400).json({ message: "position needs finite x, z, heading inside the world bounds" });
     return;
   }
