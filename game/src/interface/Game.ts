@@ -36,7 +36,9 @@ export interface Runtime {
   /** Trees (by forest index) between the camera and Santa; their canopies are hidden. */
   occludedTrees: Set<number>;
   /** The local sleigh while flying (village -> portal, and the city). */
-  flight: { x: number; y: number; z: number; heading: number; speed: number };
+  flight: FlightState;
+  /** Gifts dropped from the sleigh, still falling (city). */
+  drops: GiftDrop[];
   /** Where this client is and how it moves, sent to everyone ~10x a second. */
   scene: "village" | "city";
   mode: "walk" | "fly";
@@ -56,4 +58,42 @@ export interface RemotePlayer {
   /** What we draw (eases toward target). */
   current: { x: number; y: number; z: number; h: number; s: number };
   seen: number;
+}
+
+export interface FlightState {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  speed: number;
+  /** Nose up (+) / down (-), radians. */
+  pitch: number;
+  /** Bank: left (+) / right (-), radians. */
+  roll: number;
+  /** Vertical speed (m/s). */
+  vy: number;
+  /** 0..1 */
+  throttle: number;
+  onGround: boolean;
+}
+
+/** Where and how a flight begins. A new object (re)starts the flight. */
+export interface FlightStart {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  speed: number;
+  throttle: number;
+  onGround: boolean;
+}
+
+export interface GiftDrop {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
 }

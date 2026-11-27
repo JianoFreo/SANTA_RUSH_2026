@@ -23,8 +23,14 @@ function Joystick({ mode }: { mode: "walk" | "fly" }) {
 
   const apply = (nx: number, ny: number) => {
     const want = new Set<string>();
-    if (ny < -DEAD) want.add("KeyW");
-    if (ny > DEAD) want.add("KeyS");
+    if (mode === "fly") {
+      // like a flight stick: up = nose up, sideways = bank
+      if (ny < -DEAD) want.add("Space");
+      if (ny > DEAD) want.add("ShiftLeft");
+    } else {
+      if (ny < -DEAD) want.add("KeyW");
+      if (ny > DEAD) want.add("KeyS");
+    }
     if (nx < -DEAD) want.add("KeyA");
     if (nx > DEAD) want.add("KeyD");
     if (mode === "walk" && Math.hypot(nx, ny) > 0.92) want.add("ShiftLeft");
@@ -67,7 +73,7 @@ function Joystick({ mode }: { mode: "walk" | "fly" }) {
       onPointerUp={release}
       onPointerCancel={release}
       role="application"
-      aria-label={mode === "walk" ? "Move joystick. Push all the way to run." : "Sleigh joystick: up to speed up, down to slow, sideways to steer."}
+      aria-label={mode === "walk" ? "Move joystick. Push all the way to run." : "Flight stick: up to climb, down to dive, sideways to bank."}
     >
       <div
         className="absolute left-1/2 top-1/2 h-16 w-16 rounded-full border-2 border-frost-200/60 bg-frost-200/25 shadow-lg"
@@ -164,20 +170,20 @@ export default function TouchControls({ mode, canDrop, canLand }: Props) {
         ) : (
           <>
             <div className="flex flex-col gap-3">
-              <HoldButton code="Space" label="Climb">
-                Up
+              <HoldButton code="KeyW" label="More throttle">
+                Faster
               </HoldButton>
-              <HoldButton code="ShiftLeft" label="Dive">
-                Down
+              <HoldButton code="KeyS" label="Less throttle (brake on the ground)">
+                Slower
               </HoldButton>
             </div>
             {canLand && (
-              <TapButton label="Land the sleigh" onTap={() => tapKey("KeyE", "e")} accent>
-                Land
+              <TapButton label="Get out of the sleigh (once stopped)" onTap={() => tapKey("KeyE", "e")} accent>
+                Get out
               </TapButton>
             )}
             {canDrop && (
-              <TapButton label="Drop a gift down the chimney" onTap={() => tapKey("KeyE", "e")} accent>
+              <TapButton label="Drop a gift" onTap={() => tapKey("KeyE", "e")} accent>
                 Drop
               </TapButton>
             )}

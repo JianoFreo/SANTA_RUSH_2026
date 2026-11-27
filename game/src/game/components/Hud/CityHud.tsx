@@ -2,20 +2,21 @@
 // busts, the chimney prompt and a top-down map of the rooftops and searchlights.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Runtime, Toast } from "../../../interface/Game";
-import type { City, CityHouse, CityRun } from "../../../interface/World";
+import type { City, CityRun } from "../../../interface/World";
 import { kidsAwake, SPOT_RADIUS, towerSpot } from "../../../utils/city";
 import Toasts from "./Hud/Toasts";
+import FlightGauge from "./FlightGauge";
 
 interface Props {
   city: City;
   /** null = free flight (no gifts): sightseeing only. */
   run: CityRun | null;
   runtime: RefObject<Runtime>;
-  target: CityHouse | null;
-  busy: boolean;
+
   bustFlash: number;
   toasts: Toast[];
-  onDeliver: () => void;
+  /** Drop a gift (E / touch button). */
+  onDrop: () => void;
   onEnd: () => void;
 }
 
@@ -80,14 +81,12 @@ function CityMap({ city, run, runtime }: { city: City; run: CityRun | null; runt
   return <canvas ref={canvas} className="rounded-xl" style={{ width: 180, height: 180 }} role="img" aria-label="City map: gold windows are awake, green houses are delivered, red circles are searchlights" />;
 }
 
-export default function CityHud({ city, run, runtime, target, busy, bustFlash, toasts, onDeliver, onEnd }: Props) {
+export default function CityHud({ city, run, runtime, bustFlash, toasts, onDrop, onEnd }: Props) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
   }, []);
-
-  const awake = target ? kidsAwake(target, now / 1000 + runtime.current.serverOffset) : false;
 
   if (!run) {
     // free flight: sightseeing over the rooftops, nothing to deliver
@@ -98,22 +97,23 @@ export default function CityHud({ city, run, runtime, target, busy, bustFlash, t
             <h2 className="font-display text-lg font-bold">{city.name}</h2>
             <p className="mt-1 text-sm text-accent">Free flight</p>
             <p className="mt-1 text-xs leading-snug text-text-muted">
-              Your sack is empty, so there is nothing to deliver tonight. Explore the rooftops, then fly home. Help the elves make
-              toys to come back with gifts and score on the leaderboard.
+              Your sack is empty, so there is nothing to deliver tonight. Explore the rooftops, practise landing on the runway, then
+              fly through the portal in the northern sky to go home.
             </p>
             <button
               type="button"
               onClick={onEnd}
               className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-night-950 hover:bg-accent-strong"
             >
-              Fly home
+              Skip: fly home now
             </button>
           </section>
           <CityMap city={city} run={null} runtime={runtime} />
         </div>
         <Toasts toasts={toasts} />
-        <div className="absolute inset-x-0 bottom-8 flex justify-center">
-          <div className="panel px-4 py-2 text-xs text-text-muted">Mouse or A/D steer · W/S speed · Space climb · Shift dive</div>
+        <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-2">
+          <FlightGauge runtime={runtime} />
+          <div className="panel px-4 py-1.5 text-xs text-text-muted">Mouse or A/D bank · W/S throttle · Space/Shift pitch</div>
         </div>
       </div>
     );
@@ -158,8 +158,8 @@ export default function CityHud({ city, run, runtime, target, busy, bustFlash, t
             </div>
           </div>
           <p className="mt-2 text-xs leading-snug text-text-muted">
-            Fly to a gold marker, hover over the chimney (S to slow, Shift to dive) and press E. Never deliver to a lit window, and stay
-            out of the searchlights below their height.
+            Fly over a gold marker and press E to drop a gift: the ring shows where it will land and turns green over a chimney. Never
+            drop into a lit window, and stay above the searchlights. The portal home is in the northern sky.
           </p>
           <button type="button" onClick={onEnd} className="mt-2 text-xs text-text-muted underline-offset-2 hover:text-text hover:underline">
             End the night and fly home
@@ -170,30 +170,17 @@ export default function CityHud({ city, run, runtime, target, busy, bustFlash, t
 
       <Toasts toasts={toasts} />
 
-      <div className="absolute inset-x-0 bottom-8 flex justify-center">
-        {target ? (
-          <button
-            type="button"
-            onClick={onDeliver}
-            disabled={busy || sack <= 0}
-            className={`panel pointer-events-auto flex items-center gap-3 px-4 py-2.5 ${awake ? "border-danger/70" : "border-accent/70"}`}
-          >
-            <span className="keycap">E</span>
-            <span className="text-sm">
-              {awake ? (
-                <span className="font-bold text-danger">The kids are awake in there! Wait for the lights to go out.</span>
-              ) : (
-                <>
-                  Drop a gift down this chimney <span className="text-text-muted">({target.house_id})</span>
-                </>
-              )}
-            </span>
-          </button>
-        ) : (
-          <div className="panel px-4 py-2 text-xs text-text-muted">
-            W/S speed · A/D steer · Space climb · Shift dive
-          </div>
-        )}
+      <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-2">
+        <FlightGauge runtime={runtime} />
+        <button
+          type="button"
+          onClick={onDrop}
+          disabled={sack <= 0}
+          className="panel pointer-events-auto flex items-center gap-3 px-4 py-2 text-sm disabled:opacity-60"
+        >
+          <span className="keycap">E</span>
+          Drop a gift <span className="text-text-muted">(green ring = chimney)</span>
+        </button>
       </div>
     </div>
   );

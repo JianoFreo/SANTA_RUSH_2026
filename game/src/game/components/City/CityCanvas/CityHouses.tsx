@@ -1,98 +1,257 @@
-// Rows of townhouses. Each has its own window material so its lights can switch on
-// and off with the kids' bedtime (the same clock the server uses to call a bust).
-import { useMemo, useRef, type RefObject } from "react";
+// The whole city in a handful of draw calls. Every house's walls, roofs, chimneys and
+// doors are baked into a few merged meshes (house colours as vertex colours). Windows
+// are one instanced mesh whose per-window colour flips with each house's bedtime, on
+// the same clock the server uses to call a bust. Gold markers float over chimneys
+// still waiting for a gift during a delivery night.
+import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Color, MeshStandardMaterial, type Mesh } from "three";
+import {
+  BufferAttribute,
+  Color,
+  ExtrudeGeometry,
+  InstancedMesh,
+  Matrix4,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Object3D,
+  OctahedronGeometry,
+  PlaneGeometry,
+  Shape,
+  type BufferGeometry,
+} from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Runtime } from "../../../../interface/Game";
 import type { CityHouse } from "../../../../interface/World";
 import { kidsAwake, roofRise } from "../../../../utils/city";
-import { MBox, Roof } from "../../World/WorldCanvas/Landmarks/parts";
-import { paintedWood, stone } from "../../World/surfaces";
+import { metricBox, snowCover, stone, surface } from "../../World/surfaces";
 
 const LIT = new Color("#ffcf7a");
-const LIT_GLOW = new Color("#ff9e3d");
-const DARK = new Color("#1d2740");
+const DARK = new Color("#1a2238");
 
-function House({ house, delivered, runtime, markers }: { house: CityHouse; delivered: boolean; runtime: RefObject<Runtime>; markers: boolean }) {
-  const windows = useMemo(() => new MeshStandardMaterial({ color: DARK, emissive: LIT_GLOW, emissiveIntensity: 0 }), []);
-  const marker = useRef<Mesh>(null);
-  const awake = useRef<boolean | null>(null);
-  const rise = roofRise(house);
-  const { width: w, depth: d, height: h } = house;
+function colorize(g: BufferGeometry, hex: string): BufferGeometry {
+  const c = new Color(hex);
+  const n = g.attributes.position.count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute("color", new BufferAttribute(arr, 3));
+  return g;
+}
 
-  useFrame((state) => {
-    const t = Date.now() / 1000 + runtime.current.serverOffset;
-    const now = kidsAwake(house, t);
-    if (now !== awake.current) {
-      awake.current = now;
-      windows.color.copy(now ? LIT : DARK);
-      windows.emissiveIntensity = now ? 2.4 : 0.05;
+function prism(length: number, span: number, height: number) {
+  const s = new Shape();
+  s.moveTo(-span / 2, 0);
+  s.lineTo(span / 2, 0);
+  s.lineTo(0, height);
+  s.closePath();
+  const g = new ExtrudeGeometry(s, { depth: length, bevelEnabled: false });
+  g.translate(0, 0, -length / 2);
+  g.rotateY(Math.PI / 2);
+  return g;
+}
+
+function blanket(length: number, span: number, height: number) {
+  const w = span / 2 - 0.3;
+  const h = height * (w / (span / 2));
+  const s = new Shape();
+  s.moveTo(-w, height - h);
+  s.quadraticCurveTo(-w * 0.5, height - h * 0.42, 0, height + 0.28);
+  s.quadraticCurveTo(w * 0.5, height - h * 0.42, w, height - h);
+  s.lineTo(0, height - h * 0.2);
+  s.closePath();
+  const g = new ExtrudeGeometry(s, { depth: length + 0.2, bevelEnabled: false, curveSegments: 8 });
+  g.translate(0, 0.06, -(length + 0.2) / 2);
+  g.rotateY(Math.PI / 2);
+  return g;
+}
+
+/** Clone a metric box so per-house transforms don't touch the shared cache. */
+const box = (w: number, h: number, d: number) => metricBox(w, h, d).clone();
+
+interface Baked {
+  walls: BufferGeometry;
+  stoneParts: BufferGeometry;
+  roofs: BufferGeometry;
+  snow: BufferGeometry;
+  openings: BufferGeometry;
+  windows: Array<{ matrix: Matrix4; house: number }>;
+}
+
+function bake(houses: CityHouse[]): Baked {
+  const walls: BufferGeometry[] = [];
+  const stoneParts: BufferGeometry[] = [];
+  const roofs: BufferGeometry[] = [];
+  const snow: BufferGeometry[] = [];
+  const openings: BufferGeometry[] = [];
+  const windows: Baked["windows"] = [];
+  const o = new Object3D();
+
+  houses.forEach((hs, index) => {
+    const { width: w, depth: d, height: h } = hs;
+    const place = (g: BufferGeometry, x: number, y: number, z: number) => {
+      o.position.set(hs.x, 0, hs.z);
+      o.rotation.set(0, hs.rotation, 0);
+      o.updateMatrix();
+      g.translate(x, y, z);
+      g.applyMatrix4(o.matrix);
+      return g;
+    };
+
+    stoneParts.push(place(box(w + 0.3, 0.6, d + 0.3), 0, 0.2, 0));
+    walls.push(place(colorize(box(w, h, d), hs.wall_color), 0, h / 2 + 0.3, 0));
+    walls.push(place(colorize(box(1.3, 2.3, 0.15), hs.roof_color), w * 0.2, 1.45, d / 2 + 0.05));
+
+    const rise = roofRise(hs);
+    if (hs.roof === "gable") {
+      roofs.push(place(colorize(prism(w + 0.6, d + 0.8, rise), hs.roof_color), 0, h + 0.3, 0));
+      snow.push(place(blanket(w + 0.6, d + 0.8, rise), 0, h + 0.3, 0));
+    } else {
+      stoneParts.push(place(box(w + 0.4, 0.3, d + 0.4), 0, h + 0.45, 0));
+      snow.push(place(box(w + 0.1, 0.25, d + 0.1), 0, h + 0.7, 0));
     }
-    if (marker.current) {
-      marker.current.rotation.y = state.clock.elapsedTime * 1.5;
-      marker.current.position.y = house.chimney.top + 2.2 + Math.sin(state.clock.elapsedTime * 2 + house.awake_phase) * 0.25;
+
+    // chimney in world space, so its top matches the server's numbers exactly
+    const chimneyH = hs.chimney.top - h;
+    const chimney = box(1.1, chimneyH, 1.1);
+    chimney.translate(hs.chimney.x, h + chimneyH / 2, hs.chimney.z);
+    stoneParts.push(chimney);
+    const hole = new PlaneGeometry(0.8, 0.8).toNonIndexed();
+    hole.rotateX(-Math.PI / 2);
+    hole.translate(hs.chimney.x, hs.chimney.top + 0.02, hs.chimney.z);
+    openings.push(hole);
+
+    // windows, front and back
+    const rows = Math.max(1, Math.floor(h / 3.2));
+    const cols = Math.max(2, Math.floor(w / 2.4));
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = -w / 2 + (w / cols) * (c + 0.5);
+        const y = 1.9 + r * 3.1;
+        for (const [z, ry] of [
+          [d / 2 + 0.06, 0],
+          [-d / 2 - 0.06, Math.PI],
+        ]) {
+          o.position.set(hs.x, 0, hs.z);
+          o.rotation.set(0, hs.rotation, 0);
+          o.updateMatrix();
+          const local = new Matrix4().makeRotationY(ry).setPosition(x, y, z);
+          windows.push({ matrix: new Matrix4().multiplyMatrices(o.matrix, local), house: index });
+        }
+      }
     }
   });
 
-  const rows = Math.max(1, Math.floor(h / 3.2));
-  const cols = Math.max(2, Math.floor(w / 2.4));
-  const windowSpots: Array<[number, number, number, number]> = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const x = -w / 2 + (w / cols) * (c + 0.5);
-      const y = 1.9 + r * 3.1;
-      windowSpots.push([x, y, d / 2 + 0.06, 0], [x, y, -d / 2 - 0.06, Math.PI]);
-    }
-  }
+  const merge = (list: BufferGeometry[]) => {
+    const prepared = list.map((g) => {
+      const n = g.index ? g.toNonIndexed() : g;
+      n.clearGroups();
+      return n;
+    });
+    // all inputs must share the same attribute set
+    const withColor = prepared.some((g) => g.attributes.color);
+    if (withColor) for (const g of prepared) if (!g.attributes.color) colorize(g, "#ffffff");
+    for (const g of prepared) if (!g.attributes.uv) g.setAttribute("uv", new BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    return mergeGeometries(prepared, false)!;
+  };
 
-  return (
-    <group>
-      <group position={[house.x, 0, house.z]} rotation={[0, house.rotation, 0]}>
-        <MBox size={[w + 0.3, 0.6, d + 0.3]} material={stone("#9a958e")} position={[0, 0.2, 0]} />
-        <MBox size={[w, h, d]} material={paintedWood(house.wall_color)} position={[0, h / 2 + 0.3, 0]} />
-        {house.roof === "gable" ? (
-          <Roof length={w + 0.6} span={d + 0.8} height={rise} color={house.roof_color} position={[0, h + 0.3, 0]} icicles={false} sag={0.08} />
-        ) : (
-          <>
-            <MBox size={[w + 0.4, 0.3, d + 0.4]} material={stone("#6f6a64")} position={[0, h + 0.45, 0]} />
-            <MBox size={[w + 0.1, 0.25, d + 0.1]} material={paintedWood("#f4f8ff")} position={[0, h + 0.7, 0]} />
-          </>
-        )}
-        {windowSpots.map(([x, y, z, ry], i) => (
-          <mesh key={i} position={[x, y, z]} rotation={[0, ry, 0]} material={windows}>
-            <planeGeometry args={[1.1, 1.4]} />
-          </mesh>
-        ))}
-        <MBox size={[1.3, 2.3, 0.15]} material={paintedWood(house.roof_color)} position={[w * 0.2, 1.45, d / 2 + 0.05]} />
-      </group>
-
-      {/* chimney (world space, so its top matches the server's numbers exactly) */}
-      <MBox
-        size={[1.1, house.chimney.top - h, 1.1]}
-        material={stone("#a3634f")}
-        position={[house.chimney.x, h + (house.chimney.top - h) / 2, house.chimney.z]}
-      />
-      <mesh position={[house.chimney.x, house.chimney.top + 0.02, house.chimney.z]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[0.8, 0.8]} />
-        <meshBasicMaterial color="#05070c" />
-      </mesh>
-      {/* marker: a gold gift over chimneys still waiting, nothing once delivered */}
-      {markers && !delivered && (
-        <mesh ref={marker} position={[house.chimney.x, house.chimney.top + 2.2, house.chimney.z]}>
-          <octahedronGeometry args={[0.45, 0]} />
-          <meshStandardMaterial color="#ffd24d" emissive="#ffb000" emissiveIntensity={1.8} toneMapped={false} />
-        </mesh>
-      )}
-    </group>
-  );
+  return {
+    walls: merge(walls),
+    stoneParts: merge(stoneParts),
+    roofs: merge(roofs),
+    snow: merge(snow),
+    openings: merge(openings),
+    windows,
+  };
 }
 
-export default function CityHouses({ houses, delivered, runtime, markers }: { houses: CityHouse[]; delivered: Set<string>; runtime: RefObject<Runtime>; markers: boolean }) {
+interface Props {
+  houses: CityHouse[];
+  delivered: Set<string>;
+  runtime: RefObject<Runtime>;
+  /** Show gold markers over chimneys still waiting (delivery nights only). */
+  markers: boolean;
+}
+
+export default function CityHouses({ houses, delivered, runtime, markers }: Props) {
+  const baked = useMemo(() => bake(houses), [houses]);
+  const mats = useMemo(
+    () => ({
+      walls: surface("brown_planks_05", { tile: 2, reliefOnly: true, vertexColors: true, normalScale: 0.9, roughness: 0.85 }),
+      roofs: surface("red_slate_roof_tiles_01", { tile: 1.4, reliefOnly: true, vertexColors: true, normalScale: 1.2 }),
+      hole: new MeshBasicMaterial({ color: "#05070c" }),
+      window: new MeshBasicMaterial({ toneMapped: false }),
+      marker: new MeshStandardMaterial({ color: "#ffd24d", emissive: "#ffb000", emissiveIntensity: 1.8, toneMapped: false }),
+    }),
+    [],
+  );
+  const windowGeo = useMemo(() => new PlaneGeometry(1.1, 1.4), []);
+  const markerGeo = useMemo(() => new OctahedronGeometry(0.55, 0), []);
+
+  const windowsRef = useRef<InstancedMesh>(null);
+  const markersRef = useRef<InstancedMesh>(null);
+  const awake = useRef<boolean[]>([]);
+  const lastCheck = useRef(0);
+
+  useLayoutEffect(() => {
+    const mesh = windowsRef.current;
+    if (!mesh) return;
+    baked.windows.forEach((w, i) => {
+      mesh.setMatrixAt(i, w.matrix);
+      mesh.setColorAt(i, DARK);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    awake.current = houses.map(() => false);
+  }, [baked, houses]);
+
+  useFrame((state) => {
+    // bedtime: re-check every half second, recolour only houses that changed
+    const now = state.clock.elapsedTime;
+    const win = windowsRef.current;
+    if (win && now - lastCheck.current > 0.5) {
+      lastCheck.current = now;
+      const t = Date.now() / 1000 + runtime.current.serverOffset;
+      const changed = new Set<number>();
+      houses.forEach((h, i) => {
+        const a = kidsAwake(h, t);
+        if (a !== awake.current[i]) {
+          awake.current[i] = a;
+          changed.add(i);
+        }
+      });
+      if (changed.size) {
+        baked.windows.forEach((w, i) => {
+          if (changed.has(w.house)) win.setColorAt(i, awake.current[w.house] ? LIT : DARK);
+        });
+        if (win.instanceColor) win.instanceColor.needsUpdate = true;
+      }
+    }
+
+    // markers bob and spin over chimneys still waiting
+    const mk = markersRef.current;
+    if (mk) {
+      const o = new Object3D();
+      houses.forEach((h, i) => {
+        const show = markers && !delivered.has(h.house_id);
+        o.position.set(h.chimney.x, h.chimney.top + 2.6 + Math.sin(now * 2 + h.awake_phase) * 0.3, h.chimney.z);
+        o.rotation.set(0, now * 1.5, 0);
+        o.scale.setScalar(show ? 1 : 0);
+        o.updateMatrix();
+        mk.setMatrixAt(i, o.matrix);
+      });
+      mk.instanceMatrix.needsUpdate = true;
+    }
+  });
+
   return (
     <group>
-      {houses.map((h) => (
-        <House key={h.house_id} house={h} delivered={delivered.has(h.house_id)} runtime={runtime} markers={markers} />
-      ))}
+      <mesh geometry={baked.walls} material={mats.walls} castShadow receiveShadow />
+      <mesh geometry={baked.stoneParts} material={stone("#a39a92")} castShadow receiveShadow />
+      <mesh geometry={baked.roofs} material={mats.roofs} castShadow receiveShadow />
+      <mesh geometry={baked.snow} material={snowCover()} castShadow receiveShadow />
+      <mesh geometry={baked.openings} material={mats.hole} />
+      <instancedMesh ref={windowsRef} args={[windowGeo, mats.window, baked.windows.length]} />
+      <instancedMesh ref={markersRef} args={[markerGeo, mats.marker, houses.length]} frustumCulled={false} />
     </group>
   );
 }

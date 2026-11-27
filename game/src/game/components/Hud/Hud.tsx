@@ -10,6 +10,7 @@ import DialogueBox from "./Hud/DialogueBox";
 import Toasts from "./Hud/Toasts";
 import ControlsHelp from "./Hud/ControlsHelp";
 import SidePanels from "./Hud/SidePanels";
+import FlightGauge from "./FlightGauge";
 
 export interface HudProps {
   world: World;
@@ -69,15 +70,13 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
 
       <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-3 px-4">
         {flying ? (
-          <div className="panel px-4 py-2.5 text-center text-sm">
-            <span className="font-bold text-accent">
-              {delivering ? "Fly into the glowing portal above the village to deliver." : "Free flight: roam anywhere, or take the portal to the city."}
-            </span>
-            <span className="block text-xs text-text-muted">
-              {isPhone
-                ? "Joystick to fly · drag to steer · Up / Down · Land"
-                : "Mouse or A/D to steer · W/S speed · Space climb · Shift dive · E to land"}
-            </span>
+          <div className="flex flex-col items-center gap-2">
+            <FlightGauge runtime={runtime} />
+            <div className="panel px-4 py-1.5 text-center text-xs text-text-muted">
+              {delivering ? "Fly into the portal above the village to deliver" : "Free flight: anywhere you like, or the portal to the city"}
+              {" · "}
+              {isPhone ? "joystick banks and pitches · Faster / Slower · Get out once stopped" : "A/D or mouse bank · W/S throttle · Space/Shift pitch · land, stop, E to get out"}
+            </div>
           </div>
         ) : dialogue && speaker ? (
           <DialogueBox villager={speaker} dialogue={dialogue} onChoose={onChoose} />

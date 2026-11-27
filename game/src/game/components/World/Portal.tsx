@@ -4,7 +4,8 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { AdditiveBlending, Color, DoubleSide, ShaderMaterial, type Group } from "three";
 
-export const PORTAL = { x: 0, y: 72, z: -20, radius: 9 };
+/** The village portal: high over the plaza, its face turned toward the runway (east). */
+export const PORTAL = { x: 0, y: 72, z: -20, radius: 10, facing: Math.PI / 2 };
 
 const vertex = /* glsl */ `
   varying vec2 vUv;
@@ -29,7 +30,13 @@ const fragment = /* glsl */ `
   }
 `;
 
-export default function Portal({ open }: { open: boolean }) {
+export default function Portal({
+  open,
+  at = PORTAL,
+}: {
+  open: boolean;
+  at?: { x: number; y: number; z: number; radius: number; facing?: number };
+}) {
   const ring = useRef<Group>(null);
   const material = useMemo(
     () =>
@@ -58,13 +65,13 @@ export default function Portal({ open }: { open: boolean }) {
   });
 
   return (
-    <group position={[PORTAL.x, PORTAL.y, PORTAL.z]}>
+    <group position={[at.x, at.y, at.z]} rotation={[0, at.facing ?? 0, 0]}>
       <group ref={ring}>
         <mesh material={material}>
-          <circleGeometry args={[PORTAL.radius, 64]} />
+          <circleGeometry args={[at.radius, 64]} />
         </mesh>
         <mesh>
-          <torusGeometry args={[PORTAL.radius, 0.6, 16, 96]} />
+          <torusGeometry args={[at.radius, 0.6, 16, 96]} />
           <meshStandardMaterial color="#cfeaff" emissive="#7fd4ff" emissiveIntensity={3} toneMapped={false} />
         </mesh>
         <pointLight color="#8fd8ff" intensity={400} distance={90} decay={1.5} />

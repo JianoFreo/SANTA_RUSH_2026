@@ -1,6 +1,8 @@
 // The ground. heightAt() is the single source of truth: the terrain mesh, the player,
 // the villagers and every prop sample it, so nothing floats or sinks.
 
+import { runwayDistance, VILLAGE_RUNWAY } from "./runway";
+
 export const LAKE = { x: -70, z: 50, r: 24 };
 export const ICE_Y = 0.04;
 export const WORLD_SIZE = 400;
@@ -41,6 +43,9 @@ export function heightAt(x: number, z: number): number {
   // flatten the lake bed to exactly 0 (after the texture, so nothing pokes through the ice)
   const fromLake = Math.hypot(x - LAKE.x, z - LAKE.z);
   h *= smoothstep(LAKE.r - 1, LAKE.r + 12, fromLake);
+
+  // the runway is graded flat (with a gentle cut through the hills either side)
+  h *= smoothstep(1, 26, runwayDistance(VILLAGE_RUNWAY, x, z));
 
   // mountains walling in the valley
   const edge = Math.max(Math.abs(x), Math.abs(z));

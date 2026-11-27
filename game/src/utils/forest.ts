@@ -3,6 +3,7 @@
 import type { World } from "../interface/World";
 import { LAKE } from "./terrain";
 import { pathDistance } from "./paths";
+import { runwayDistance, VILLAGE_RUNWAY } from "./runway";
 import { mulberry32 } from "./random";
 
 export type TreeKind = "pine" | "fir" | "cane";
@@ -59,6 +60,7 @@ export function generateForest(world: World, target = 1150): TreeSpec[] {
     if (rand() > p) continue;
     if (within(x, z, LAKE.x, LAKE.z, LAKE.r + 3)) continue;
     if (pathDistance(x, z) < 3.2) continue;
+    if (runwayDistance(VILLAGE_RUNWAY, x, z) < 14) continue; // clear approach either side
     if (blocked(x, z)) continue;
     if (trees.some((t) => within(x, z, t.x, t.z, 2.2))) continue;
 

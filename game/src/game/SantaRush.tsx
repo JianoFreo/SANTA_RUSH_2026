@@ -12,11 +12,14 @@ import { session } from "../lib/session";
 import { connectRealtime, type RealtimeConnection } from "../services/realtime/connectRealtime";
 import { groundAt } from "../utils/terrain";
 import { sfx } from "../utils/sfx";
-import type { DialogueAction, DialogueState, GamePage, Runtime, Toast } from "../interface/Game";
+import type { DialogueAction, DialogueState, FlightStart, GamePage, Runtime, Toast } from "../interface/Game";
 import type { ServerMessage } from "../interface/Realtime";
 import type { Save } from "../interface/Save";
 import type { BoardEntry, CityHouse, CityRun, LeaderboardRow, Spawn, World } from "../interface/World";
 import { gameApi } from "./gameApi";
+import { PORTAL } from "./components/World/Portal";
+import { sleighVelocity } from "./components/City/CityCanvas/GiftDrops";
+import { VILLAGE_RUNWAY } from "../utils/runway";
 import { openingDialogue } from "./dialogue";
 import WorldCanvas, { type Quality } from "./components/World/WorldCanvas";
 import CityCanvas from "./components/City/CityCanvas";
@@ -44,7 +47,8 @@ function createRuntime(): Runtime {
     pendingPickups: new Set(),
     sleigh: { x: 44, y: 0, z: 26, heading: 0 },
     occludedTrees: new Set(),
-    flight: { x: 0, y: 0, z: 0, heading: 0, speed: 0 },
+    flight: { x: 0, y: 0, z: 0, heading: 0, speed: 0, pitch: 0, roll: 0, vy: 0, throttle: 0, onGround: true },
+    drops: [],
     scene: "village",
     mode: "walk",
     remotes: new Map(),
@@ -83,10 +87,9 @@ export default function SantaRush() {
   const [muted, setMuted] = useState(false);
   const [quality, setQuality] = useState<Quality>(() => (localStorage.getItem("santa-rush:quality") === "low" ? "low" : "high"));
   // flight + city
-  const [flightStart, setFlightStart] = useState<{ x: number; y: number; z: number; heading: number } | null>(null);
+  const [flightStart, setFlightStart] = useState<FlightStart | null>(null);
+  const [cityStart, setCityStart] = useState<FlightStart | null>(null);
   const [run, setRun] = useState<CityRun | null>(null);
-  const [target, setTarget] = useState<CityHouse | null>(null);
-  const [cityBusy, setCityBusy] = useState(false);
   const [bustFlash, setBustFlash] = useState(0);
   const [summary, setSummary] = useState<{ run: CityRun; returned: number } | null>(null);
 
@@ -100,6 +103,9 @@ export default function SantaRush() {
   const runRef = useRef<CityRun | null>(null);
   runRef.current = run;
   const lastSpot = useRef(0);
+  const lastDrop = useRef(0);
+  const lastHint = useRef(0);
+  const portalBusy = useRef(false);
   const finishing = useRef(false);
 
   const { isPhone, portrait } = useDevice();
@@ -454,14 +460,22 @@ export default function SantaRush() {
 
   const boardSleigh = useCallback(async () => {
     if (!save || !sleighSpot) return;
-    const takeoff = { x: sleighSpot.x, y: groundAt(sleighSpot.x, sleighSpot.z) + 0.5, z: sleighSpot.z, heading: sleighSpot.rotation };
+    const takeoff: FlightStart = {
+      x: sleighSpot.x,
+      y: groundAt(sleighSpot.x, sleighSpot.z),
+      z: sleighSpot.z,
+      heading: sleighSpot.rotation,
+      speed: 0,
+      throttle: 0,
+      onGround: true,
+    };
     if (save.gifts <= 0) {
       // free flight: no gifts, no night run, just the joy of flying
       setRun(null);
       setDialogue(null);
       setFlightStart(takeoff);
       sfx.quest();
-      toast("Free flight! Fly anywhere, or through the portal to see the city. Press E to land.", "success");
+      toast("Free flight! W for throttle, roll down the runway, then pull up with Space or the mouse.", "success");
       return;
     }
     try {
@@ -472,7 +486,7 @@ export default function SantaRush() {
       setDialogue(null);
       setFlightStart(takeoff);
       sfx.quest();
-      toast(`Up and away with ${res.run.gifts_taken} gifts! A portal has opened above the village.`, "success");
+      toast(`${res.run.gifts_taken} gifts aboard! Take off down the runway and fly into the portal above the village.`, "success");
     } catch (error) {
       toast(apiErrorMessage(error), "warning");
     }
@@ -481,20 +495,31 @@ export default function SantaRush() {
   const onPortal = useCallback(() => {
     sfx.complete();
     runtime.current.scene = "city";
+    runtime.current.drops = [];
     setFlightStart(null);
-    setTarget(null);
+    if (world) {
+      setCityStart({ ...world.city.spawn, heading: Math.PI, speed: 26, throttle: 0.75, onGround: false });
+    }
+    portalBusy.current = false;
     finishing.current = false;
     setPage("city");
     toast(
       runRef.current
-        ? `Welcome to ${world?.city.name}. Gold markers show chimneys waiting for gifts.`
-        : `Free flight over ${world?.city.name}. Enjoy the view, then use Fly home.`,
+        ? `Welcome to ${world?.city.name}. Fly over a gold marker and press E to drop a gift: the ring shows where it will land.`
+        : `Free flight over ${world?.city.name}. The portal home is in the northern sky.`,
     );
   }, [setPage, toast, world]);
 
-  /** Bring the sleigh down in the village and walk again. An unfinished night returns its gifts. */
+  /** Climb out of the sleigh once it has landed and stopped. An unfinished night returns its gifts. */
   const land = useCallback(async () => {
     const f = runtime.current.flight;
+    if (!f.onGround || f.speed > 3) {
+      if (Date.now() - lastHint.current > 2500) {
+        lastHint.current = Date.now();
+        toast("Land first: touch down gently and roll to a stop (S brakes), then press E.");
+      }
+      return;
+    }
     const r = runRef.current;
     setFlightStart(null);
     placePlayer(f.x, f.z, f.heading);
@@ -508,7 +533,7 @@ export default function SantaRush() {
       }
       setRun(null);
     } else {
-      toast("Landed. The sleigh will be waiting by the stable.");
+      toast("Out of the sleigh. It will taxi itself back to the runway.");
     }
   }, [placePlayer, toast]);
 
@@ -536,28 +561,49 @@ export default function SantaRush() {
     setTimeout(() => setBustFlash(0), 700);
   }, []);
 
-  const deliver = useCallback(async () => {
+  /** E in the city: drop a gift. It falls with the sleigh's momentum (see GiftDrops). */
+  const dropGift = useCallback(() => {
     const r = runRef.current;
-    if (!r || !target || cityBusy) return;
-    setCityBusy(true);
-    try {
-      const p = runtime.current.player;
-      const res = await gameApi.deliver(r.run_id, target.house_id, p.x, p.y, p.z);
-      setRun(res.run);
-      if (res.result === "delivered") {
-        sfx.pickup();
-        toast(`Delivered to ${target.house_id}!`, "success");
-      } else {
-        flashBust();
-        toast(res.message, "warning");
-      }
-      if (res.run.status !== "active" || res.run.delivered >= res.run.gifts_taken) void finishNight();
-    } catch (error) {
-      toast(apiErrorMessage(error), "warning");
-    } finally {
-      setCityBusy(false);
+    const rt = runtime.current;
+    if (!r) return;
+    if (rt.flight.onGround) {
+      toast("Take off first: throttle up (W) and pull up (Space).");
+      return;
     }
-  }, [target, cityBusy, toast, flashBust, finishNight]);
+    if (r.delivered + rt.drops.length >= r.gifts_taken || Date.now() - lastDrop.current < 1000) return;
+    lastDrop.current = Date.now();
+    const { vx, vy, vz } = sleighVelocity(rt);
+    rt.drops.push({ id: lastDrop.current, x: rt.flight.x, y: rt.flight.y - 1, z: rt.flight.z, vx, vy, vz });
+    sfx.talk();
+  }, [toast]);
+
+  const onGiftHit = useCallback(
+    async (house: CityHouse, point: { x: number; y: number; z: number }) => {
+      const r = runRef.current;
+      if (!r) return;
+      try {
+        const res = await gameApi.deliver(r.run_id, house.house_id, point.x, point.y, point.z);
+        setRun(res.run);
+        if (res.result === "delivered") {
+          sfx.pickup();
+          toast(`Right down the chimney of ${house.house_id}!`, "success");
+        } else {
+          flashBust();
+          toast(res.message, "warning");
+        }
+        if (res.run.status !== "active" || res.run.delivered >= res.run.gifts_taken) void finishNight();
+      } catch (error) {
+        toast(apiErrorMessage(error), "warning");
+      }
+    },
+    [toast, flashBust, finishNight],
+  );
+
+  const onGiftMiss = useCallback(() => {
+    if (Date.now() - lastHint.current < 2000) return;
+    lastHint.current = Date.now();
+    toast("Missed! No harm done. Line up the ring until it turns green, then drop.");
+  }, [toast]);
 
   const onSpotted = useCallback(
     (towerId: string) => {
@@ -597,17 +643,46 @@ export default function SantaRush() {
     return () => clearInterval(id);
   }, [page, run, world, finishNight, toast]);
 
+  /** Come home through the village portal, flying, pointed at the runway. */
   const backToVillage = useCallback(() => {
-    if (sleighSpot) placePlayer(sleighSpot.x - 4, sleighSpot.z + 2, sleighSpot.rotation + Math.PI / 2);
+    const target = { x: (VILLAGE_RUNWAY.x1 + VILLAGE_RUNWAY.x2) / 2, z: VILLAGE_RUNWAY.z };
+    const heading = Math.atan2(target.x - PORTAL.x, target.z - PORTAL.z);
+    runtime.current.scene = "village";
+    setFlightStart({
+      x: PORTAL.x + Math.sin(heading) * 22,
+      y: PORTAL.y - 4,
+      z: PORTAL.z + Math.cos(heading) * 22,
+      heading,
+      speed: 26,
+      throttle: 0.7,
+      onGround: false,
+    });
     setSummary(null);
     setPage("play");
-  }, [placePlayer, setPage, sleighSpot]);
+    toast("Home again! Line up with the runway east of the stable and land.");
+  }, [setPage, toast]);
 
-  /** Leave the city: a delivery night ends with its summary; free flight just goes home. */
+  /** Leave the city (portal or button): a delivery night ends with its summary; free flight goes home. */
   const flyHome = useCallback(() => {
+    if (portalBusy.current) return;
+    portalBusy.current = true;
     if (runRef.current) void finishNight();
     else backToVillage();
   }, [finishNight, backToVillage]);
+
+  /** Crashed: dust off and start again on the nearest runway. */
+  const onCrash = useCallback(() => {
+    sfx.error();
+    toast("Crash! Everyone's fine. Back to the runway, try a gentler landing.", "warning");
+    const rt = runtime.current;
+    rt.drops = [];
+    if (page === "city" && world) {
+      const rw = world.city.runway;
+      setCityStart({ x: rw.x1 + 10, y: 0, z: rw.z, heading: Math.PI / 2, speed: 0, throttle: 0, onGround: true });
+    } else if (sleighSpot) {
+      setFlightStart({ x: sleighSpot.x, y: groundAt(sleighSpot.x, sleighSpot.z), z: sleighSpot.z, heading: sleighSpot.rotation, speed: 0, throttle: 0, onGround: true });
+    }
+  }, [page, world, sleighSpot, toast]);
 
   // ------------------------------------------------------------------- misc
   const toggleMute = useCallback(() => {
@@ -630,7 +705,7 @@ export default function SantaRush() {
       if (e.target instanceof HTMLInputElement) return;
       if (e.code === "KeyM") toggleMute();
       if (page === "city") {
-        if (e.code === "KeyE" || e.code === "Enter") void deliver();
+        if (e.code === "KeyE" || e.code === "Enter") dropGift();
         return;
       }
       if (page === "play" && flightStart) {
@@ -651,7 +726,7 @@ export default function SantaRush() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [page, flightStart, dialogue, nearest, nearSleigh, choose, openDialogue, toggleMute, deliver, boardSleigh, land]);
+  }, [page, flightStart, dialogue, nearest, nearSleigh, choose, openDialogue, toggleMute, dropGift, boardSleigh, land]);
 
   // walking away ends the conversation
   useEffect(() => {
@@ -689,7 +764,7 @@ export default function SantaRush() {
 
   return (
     <div className="relative h-full w-full select-none">
-      {page === "city" ? (
+      {page === "city" && cityStart ? (
         <>
           <CityCanvas
             city={world.city}
@@ -699,18 +774,20 @@ export default function SantaRush() {
             locked={false}
             sackFill={run ? Math.min(1, (run.gifts_taken - run.delivered) / Math.max(1, run.gifts_taken)) : 0}
             deliveries={!!run}
-            onTarget={setTarget}
+            flightStart={cityStart}
+            onHit={(h, pt) => void onGiftHit(h, pt)}
+            onMiss={onGiftMiss}
             onSpotted={onSpotted}
+            onPortalHome={flyHome}
+            onCrash={onCrash}
           />
           <CityHud
             city={world.city}
             run={run}
             runtime={runtime}
-            target={target}
-            busy={cityBusy}
             bustFlash={bustFlash}
             toasts={toasts}
-            onDeliver={() => void deliver()}
+            onDrop={dropGift}
             onEnd={flyHome}
           />
         </>
@@ -727,6 +804,7 @@ export default function SantaRush() {
           quality={quality}
           flightStart={flightStart ?? undefined}
           onPortal={onPortal}
+          onCrash={onCrash}
         />
       )}
 
@@ -781,7 +859,7 @@ export default function SantaRush() {
       {isPhone && !dialogue && ((page === "play" && save) || page === "city") && (
         <TouchControls
           mode={page === "city" || flightStart ? "fly" : "walk"}
-          canDrop={page === "city" && !!run && !!target}
+          canDrop={page === "city" && !!run}
           canLand={page === "play" && !!flightStart}
         />
       )}

@@ -139,6 +139,14 @@ export interface CityWatchtower {
 export interface City {
   name: string;
   size: number;
+  /** Street grid: blocks per side, block size incl. street, street width, park blocks. */
+  grid: { blocks: number; block: number; street: number; park: Array<[number, number]> };
+  /** How far from the centre the sleigh may fly. */
+  bounds: number;
+  /** Landing strip along X at the given Z. */
+  runway: { x1: number; x2: number; z: number; width: number };
+  /** The portal back to the village. */
+  portal: { x: number; y: number; z: number; radius: number };
   /** Seconds a delivery night lasts. */
   night_seconds: number;
   max_busts: number;

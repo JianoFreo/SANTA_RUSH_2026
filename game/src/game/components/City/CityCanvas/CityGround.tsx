@@ -1,11 +1,10 @@
-// Snowy ground, cobbled streets between the blocks and a town square in the middle.
+// Snowy ground, cobbled streets between the blocks, a snowy park in the middle and
+// the city runway, all laid out from the server's grid.
 import { useMemo } from "react";
 import { BufferAttribute, PlaneGeometry } from "three";
+import type { City } from "../../../../interface/World";
+import RunwayStrip from "../../World/RunwayStrip";
 import { snowCover, stone } from "../../World/surfaces";
-
-const BLOCKS = 5;
-const BLOCK = 30;
-const STREET = 10;
 
 function metricPlane(w: number, d: number) {
   const g = new PlaneGeometry(w, d);
@@ -16,29 +15,27 @@ function metricPlane(w: number, d: number) {
   return g;
 }
 
-export default function CityGround({ size }: { size: number }) {
-  const half = (BLOCKS * BLOCK) / 2;
-  const ground = useMemo(() => metricPlane(size + 260, size + 260), [size]);
+export default function CityGround({ city }: { city: City }) {
+  const { blocks, block, street } = city.grid;
+  const half = (blocks * block) / 2;
+  const ground = useMemo(() => metricPlane(city.bounds * 2 + 200, city.bounds * 2 + 200), [city.bounds]);
   const streets = useMemo(() => {
-    const out: Array<{ x: number; z: number; w: number; d: number }> = [];
-    for (let i = 0; i <= BLOCKS; i++) {
-      const c = -half + i * BLOCK;
-      out.push({ x: c, z: 0, w: STREET, d: BLOCKS * BLOCK + STREET });
-      out.push({ x: 0, z: c, w: BLOCKS * BLOCK + STREET, d: STREET });
+    const out: Array<{ x: number; z: number; geo: PlaneGeometry }> = [];
+    for (let i = 0; i <= blocks; i++) {
+      const c = -half + i * block;
+      out.push({ x: c, z: 0, geo: metricPlane(street, blocks * block + street) });
+      out.push({ x: 0, z: c, geo: metricPlane(blocks * block + street, street) });
     }
-    return out.map((s) => ({ ...s, geo: metricPlane(s.w, s.d) }));
-  }, [half]);
-  const square = useMemo(() => metricPlane(BLOCK - STREET, BLOCK - STREET), []);
-  const snow = snowCover();
-  const cobble = stone("#8d8984");
+    return out;
+  }, [blocks, block, street, half]);
 
   return (
     <group>
-      <mesh geometry={ground} material={snow} receiveShadow />
+      <mesh geometry={ground} material={snowCover()} receiveShadow />
       {streets.map((s, i) => (
-        <mesh key={i} geometry={s.geo} material={cobble} position={[s.x, 0.03 + (i % 2) * 0.005, s.z]} receiveShadow />
+        <mesh key={i} geometry={s.geo} material={stone("#8d8984")} position={[s.x, 0.03 + (i % 2) * 0.005, s.z]} receiveShadow />
       ))}
-      <mesh geometry={square} material={cobble} position={[0, 0.04, 0]} receiveShadow />
+      <RunwayStrip runway={city.runway} />
     </group>
   );
 }

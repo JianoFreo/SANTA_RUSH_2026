@@ -2,6 +2,7 @@
 import type { World } from "../interface/World";
 import type { TreeSpec } from "./forest";
 import { pathDistance } from "./paths";
+import { runwayDistance, VILLAGE_RUNWAY } from "./runway";
 import { mulberry32 } from "./random";
 import { LAKE } from "./terrain";
 
@@ -43,6 +44,7 @@ export function generateRocks(world: World, trees: TreeSpec[], target = 340): Ro
     const size = 0.35 + Math.pow(rand(), 2.2) * (edge > 140 ? 4.5 : 2.6);
     if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + size + 1) continue;
     if (pathDistance(x, z) < 2.6 + size) continue;
+    if (runwayDistance(VILLAGE_RUNWAY, x, z) < 10 + size) continue;
     if (!clear(x, z, size)) continue;
     out.push({
       x,
