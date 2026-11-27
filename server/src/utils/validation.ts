@@ -9,6 +9,12 @@ export function cleanUsername(raw: unknown): string | null {
 
 export const usernameKey = (name: string) => name.toLowerCase();
 
+/** Passwords: 6-72 characters (bcrypt only reads the first 72 bytes). */
+export function cleanPassword(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  return raw.length >= 6 && Buffer.byteLength(raw, "utf8") <= 72 ? raw : null;
+}
+
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
 export function isPoint(p: unknown): p is { x: number; y: number; z: number } {

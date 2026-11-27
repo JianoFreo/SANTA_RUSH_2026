@@ -5,7 +5,13 @@ export interface ErrorBody {
 }
 
 export namespace signUp {
-  export type body = { username?: string };
+  export type body = { username?: string; password?: string };
+  export type response = { message: string; token: string; save: Save };
+  export type error = ErrorBody;
+}
+
+export namespace login {
+  export type body = { username?: string; password?: string };
   export type response = { message: string; token: string; save: Save };
   export type error = ErrorBody;
 }

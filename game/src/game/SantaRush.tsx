@@ -269,12 +269,12 @@ export default function SantaRush() {
     conn.current = connectRealtime(token, onMessage);
   }, [disconnect, onMessage]);
 
-  const signUp = useCallback(
-    async (name: string) => {
+  const authenticate = useCallback(
+    async (kind: "sign-up" | "login", name: string, password: string) => {
       setAuthBusy(true);
       setAuthError(null);
       try {
-        const res = await gameApi.signUp(name);
+        const res = kind === "sign-up" ? await gameApi.signUp(name, password) : await gameApi.login(name, password);
         session.set(res.token);
         setUsername(res.save.username);
         play();
@@ -659,7 +659,8 @@ export default function SantaRush() {
           leaderboard={leaderboard}
           busy={authBusy}
           error={authError}
-          onSignUp={(n) => void signUp(n)}
+          onSignUp={(n, pw) => void authenticate("sign-up", n, pw)}
+          onLogin={(n, pw) => void authenticate("login", n, pw)}
           onPlay={play}
           onSignOut={signOut}
         />

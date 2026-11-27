@@ -8,12 +8,13 @@ import { closeDb, connectNeon, truncateAll } from "../config/db.js";
 import { world } from "../seed/world.seed.js";
 import { city, kidsAwake } from "../seed/city.seed.js";
 import { attachRealtime, lobby } from "../services/lobby/index.js";
+import { resetLoginThrottle } from "../controllers/auth/postRequests.controller.js";
 import type { ServerMessage } from "../types/realtime.types.js";
 
 const app = createApp();
 
 async function signUp(username: string) {
-  const res = await request(app).post("/api/auth/sign-up").send({ username });
+  const res = await request(app).post("/api/auth/sign-up").send({ username, password: "snowflake1" });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return { token: res.body.token as string, playerId: res.body.save.player_id as string, username };
 }
@@ -24,6 +25,7 @@ beforeEach(async () => {
   await connectNeon();
   await truncateAll();
   lobby.stop();
+  resetLoginThrottle();
 });
 
 afterAll(async () => {
@@ -41,11 +43,34 @@ describe("sign up", () => {
 
   it("keeps usernames unique ignoring case, and validates them", async () => {
     await signUp("Comet_Fan");
-    expect((await request(app).post("/api/auth/sign-up").send({ username: "comet_fan" })).status).toBe(409);
-    expect((await request(app).post("/api/auth/sign-up").send({ username: "no spaces!" })).status).toBe(400);
-    expect((await request(app).post("/api/auth/sign-up").send({ username: "ab" })).status).toBe(400);
+    const pw = { password: "snowflake1" };
+    expect((await request(app).post("/api/auth/sign-up").send({ username: "comet_fan", ...pw })).status).toBe(409);
+    expect((await request(app).post("/api/auth/sign-up").send({ username: "no spaces!", ...pw })).status).toBe(400);
+    expect((await request(app).post("/api/auth/sign-up").send({ username: "ab", ...pw })).status).toBe(400);
+    expect((await request(app).post("/api/auth/sign-up").send({ username: "NoPassword" })).status).toBe(400);
+    expect((await request(app).post("/api/auth/sign-up").send({ username: "ShortPw", password: "abc" })).status).toBe(400);
     const check = await request(app).get("/api/auth/username/COMET_FAN");
     expect(check.body.available).toBe(false);
+  });
+
+  it("logs in with the right password (any case of the name), never leaks the hash", async () => {
+    const p = await signUp("Prancer");
+    const ok = await request(app).post("/api/auth/login").send({ username: "prancer", password: "snowflake1" });
+    expect(ok.status).toBe(200);
+    expect(ok.body.save.player_id).toBe(p.playerId);
+    expect(JSON.stringify(ok.body)).not.toContain("password");
+    const bad = await request(app).post("/api/auth/login").send({ username: "Prancer", password: "wrong-one" });
+    expect(bad.status).toBe(401);
+    const nobody = await request(app).post("/api/auth/login").send({ username: "Ghost", password: "whatever1" });
+    expect(nobody.status).toBe(401);
+    expect(nobody.body.message).toBe(bad.body.message);
+  });
+
+  it("throttles repeated wrong passwords", async () => {
+    await signUp("Vixen");
+    for (let i = 0; i < 8; i++) await request(app).post("/api/auth/login").send({ username: "Vixen", password: "nope-nope" });
+    const locked = await request(app).post("/api/auth/login").send({ username: "Vixen", password: "snowflake1" });
+    expect(locked.status).toBe(429);
   });
 
   it("rejects requests without a valid token", async () => {

@@ -22,9 +22,15 @@ export const TABLES: Array<{ name: string; sql: string }> = [
       player_id TEXT UNIQUE NOT NULL,
       username TEXT NOT NULL,
       username_key TEXT UNIQUE NOT NULL,
+      password_hash TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+  },
+  {
+    // existing databases (created before passwords) get the column added in place
+    name: "players.password_hash",
+    sql: `ALTER TABLE players ADD COLUMN IF NOT EXISTS password_hash TEXT`,
   },
   {
     name: "player_progress",

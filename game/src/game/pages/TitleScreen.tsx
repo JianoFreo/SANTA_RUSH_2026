@@ -1,7 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
 import type { LeaderboardRow, World } from "../../interface/World";
-import { gameApi } from "../gameApi";
 import Leaderboard from "../components/Leaderboard";
+import AuthForm from "./TitleScreen/AuthForm";
 
 interface Props {
   world: World;
@@ -11,33 +10,13 @@ interface Props {
   leaderboard: LeaderboardRow[];
   busy: boolean;
   error: string | null;
-  onSignUp: (name: string) => void;
+  onSignUp: (name: string, password: string) => void;
+  onLogin: (name: string, password: string) => void;
   onPlay: () => void;
   onSignOut: () => void;
 }
 
-const RULE = /^[A-Za-z0-9_]{3,16}$/;
-
-export default function TitleScreen({ world, username, lobby, leaderboard, busy, error, onSignUp, onPlay, onSignOut }: Props) {
-  const [name, setName] = useState("");
-  const [available, setAvailable] = useState<boolean | null>(null);
-  const valid = RULE.test(name);
-
-  // live "is this name free?" check, debounced
-  useEffect(() => {
-    setAvailable(null);
-    if (!valid) return;
-    const t = setTimeout(() => {
-      gameApi.usernameAvailable(name).then(setAvailable).catch(() => setAvailable(null));
-    }, 350);
-    return () => clearTimeout(t);
-  }, [name, valid]);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (valid && available !== false) onSignUp(name);
-  };
-
+export default function TitleScreen({ world, username, lobby, leaderboard, busy, error, onSignUp, onLogin, onPlay, onSignOut }: Props) {
   const full = lobby ? lobby.playing >= lobby.max : false;
 
   return (
@@ -83,42 +62,7 @@ export default function TitleScreen({ world, username, lobby, leaderboard, busy,
             </div>
           </div>
         ) : (
-          <form onSubmit={submit} className="mt-5 flex flex-col gap-2">
-            <label htmlFor="santa-name" className="text-sm text-text-muted">
-              Pick a unique username to sign up
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="santa-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Nicholas"
-                maxLength={16}
-                autoFocus
-                autoComplete="off"
-                aria-describedby="name-help"
-                className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2.5 text-text placeholder:text-text-muted/70 focus:border-accent focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={busy || !valid || available === false}
-                className="rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-night-950 shadow-lg hover:bg-accent-strong disabled:opacity-50"
-              >
-                {busy ? "Signing up..." : "Sign up"}
-              </button>
-            </div>
-            <p id="name-help" className="text-xs" aria-live="polite">
-              {name && !valid ? (
-                <span className="text-danger">3-16 letters, numbers or underscores.</span>
-              ) : available === false ? (
-                <span className="text-danger">That name is taken.</span>
-              ) : available ? (
-                <span className="text-success">Available!</span>
-              ) : (
-                <span className="text-text-muted">Your name is how other Santas and the leaderboard see you.</span>
-              )}
-            </p>
-          </form>
+          <AuthForm busy={busy} onSignUp={onSignUp} onLogin={onLogin} />
         )}
         {error && <p className="mt-3 text-sm text-danger">{error}</p>}
 

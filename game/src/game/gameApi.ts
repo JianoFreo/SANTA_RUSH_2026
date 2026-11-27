@@ -12,7 +12,10 @@ export const gameApi = {
   getLeaderboard: () => api.get<{ leaderboard: LeaderboardRow[] }>("/api/city/leaderboard").then((r) => r.data.leaderboard),
 
   // account
-  signUp: (username: string) => api.post<{ token: string; save: Save }>("/api/auth/sign-up", { username }).then((r) => r.data),
+  signUp: (username: string, password: string) =>
+    api.post<{ token: string; save: Save }>("/api/auth/sign-up", { username, password }).then((r) => r.data),
+  login: (username: string, password: string) =>
+    api.post<{ token: string; save: Save }>("/api/auth/login", { username, password }).then((r) => r.data),
   me: () => api.get<SaveResponse>("/api/auth/me").then((r) => r.data.save),
   usernameAvailable: (username: string) =>
     api.get<{ available: boolean }>(`/api/auth/username/${encodeURIComponent(username)}`).then((r) => r.data.available),
