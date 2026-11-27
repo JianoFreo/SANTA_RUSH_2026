@@ -30,7 +30,7 @@ export default function ControlsHelp({ open, onToggle, muted, onToggleMute, qual
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
     if (!confirming) return;
-    const t = setTimeout(() => setConfirming(false), 4000);
+    const t = setTimeout(() => setConfirming(false), 6000);
     return () => clearTimeout(t);
   }, [confirming]);
 

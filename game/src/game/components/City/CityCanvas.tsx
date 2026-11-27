@@ -22,13 +22,15 @@ interface Props {
   quality: Quality;
   locked: boolean;
   sackFill: number;
+  /** A delivery night (markers + chimney targets); false = free flight. */
+  deliveries: boolean;
   /** The chimney the sleigh is lined up over changed (null = none). */
   onTarget: (house: CityHouse | null) => void;
   /** A searchlight is on the sleigh. */
   onSpotted: (towerId: string) => void;
 }
 
-export default function CityCanvas({ city, runtime, delivered, quality, locked, sackFill, onTarget, onSpotted }: Props) {
+export default function CityCanvas({ city, runtime, delivered, quality, locked, sackFill, deliveries, onTarget, onSpotted }: Props) {
   const high = quality === "high";
   const start = useMemo(() => ({ ...city.spawn, heading: Math.PI }), [city.spawn]);
   const floorAt = useMemo(() => (x: number, z: number) => cityFloorAt(city.houses, x, z), [city.houses]);
@@ -47,7 +49,7 @@ export default function CityCanvas({ city, runtime, delivered, quality, locked, 
       <Suspense fallback={null}>
         <Environment runtime={runtime} high={high} />
         <CityGround size={city.size} />
-        <CityHouses houses={city.houses} delivered={delivered} runtime={runtime} />
+        <CityHouses houses={city.houses} delivered={delivered} runtime={runtime} markers={deliveries} />
         <Watchtowers towers={city.towers} runtime={runtime} />
         <RemotePlayers runtime={runtime} scene="city" />
         <SleighFlight
@@ -59,7 +61,7 @@ export default function CityCanvas({ city, runtime, delivered, quality, locked, 
           bounds={city.size / 2 + 40}
           sackFill={sackFill}
           onFrame={(p) => {
-            const target = chimneyInReach(city.houses, delivered, p);
+            const target = deliveries ? chimneyInReach(city.houses, delivered, p) : null;
             const id = target?.house_id ?? null;
             if (id !== lastTarget.current) {
               lastTarget.current = id;

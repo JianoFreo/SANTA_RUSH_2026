@@ -9,6 +9,8 @@ interface Props {
   mode: "walk" | "fly";
   /** Show the "drop gift" button (city). */
   canDrop?: boolean;
+  /** Show the "land" button (flying over the village). */
+  canLand?: boolean;
 }
 
 const DEAD = 0.32;
@@ -144,7 +146,7 @@ function LookPad() {
   );
 }
 
-export default function TouchControls({ mode, canDrop }: Props) {
+export default function TouchControls({ mode, canDrop, canLand }: Props) {
   return (
     <div className="pointer-events-none absolute inset-0 z-10 select-none">
       <LookPad />
@@ -169,6 +171,11 @@ export default function TouchControls({ mode, canDrop }: Props) {
                 Down
               </HoldButton>
             </div>
+            {canLand && (
+              <TapButton label="Land the sleigh" onTap={() => tapKey("KeyE", "e")} accent>
+                Land
+              </TapButton>
+            )}
             {canDrop && (
               <TapButton label="Drop a gift down the chimney" onTap={() => tapKey("KeyE", "e")} accent>
                 Drop

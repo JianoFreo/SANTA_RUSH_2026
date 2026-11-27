@@ -454,8 +454,14 @@ export default function SantaRush() {
 
   const boardSleigh = useCallback(async () => {
     if (!save || !sleighSpot) return;
+    const takeoff = { x: sleighSpot.x, y: groundAt(sleighSpot.x, sleighSpot.z) + 0.5, z: sleighSpot.z, heading: sleighSpot.rotation };
     if (save.gifts <= 0) {
-      toast("Your sack is empty. Help the elves make toys first.", "warning");
+      // free flight: no gifts, no night run, just the joy of flying
+      setRun(null);
+      setDialogue(null);
+      setFlightStart(takeoff);
+      sfx.quest();
+      toast("Free flight! Fly anywhere, or through the portal to see the city. Press E to land.", "success");
       return;
     }
     try {
@@ -464,7 +470,7 @@ export default function SantaRush() {
       setRun(res.run);
       runtime.current.serverOffset = res.server_time - Date.now() / 1000;
       setDialogue(null);
-      setFlightStart({ x: sleighSpot.x, y: groundAt(sleighSpot.x, sleighSpot.z) + 0.5, z: sleighSpot.z, heading: sleighSpot.rotation });
+      setFlightStart(takeoff);
       sfx.quest();
       toast(`Up and away with ${res.run.gifts_taken} gifts! A portal has opened above the village.`, "success");
     } catch (error) {
@@ -479,8 +485,32 @@ export default function SantaRush() {
     setTarget(null);
     finishing.current = false;
     setPage("city");
-    toast(`Welcome to ${world?.city.name}. Gold markers show chimneys waiting for gifts.`);
+    toast(
+      runRef.current
+        ? `Welcome to ${world?.city.name}. Gold markers show chimneys waiting for gifts.`
+        : `Free flight over ${world?.city.name}. Enjoy the view, then use Fly home.`,
+    );
   }, [setPage, toast, world]);
+
+  /** Bring the sleigh down in the village and walk again. An unfinished night returns its gifts. */
+  const land = useCallback(async () => {
+    const f = runtime.current.flight;
+    const r = runRef.current;
+    setFlightStart(null);
+    placePlayer(f.x, f.z, f.heading);
+    if (r) {
+      try {
+        const res = await gameApi.endRun(r.run_id);
+        setSave(res.save);
+        if (res.returned) toast(`Landed. ${res.returned} gift(s) went back in your sack.`);
+      } catch {
+        /* the next take-off finishes any open run anyway */
+      }
+      setRun(null);
+    } else {
+      toast("Landed. The sleigh will be waiting by the stable.");
+    }
+  }, [placePlayer, toast]);
 
   // ----------------------------------------------------------- city actions
   const finishNight = useCallback(async () => {
@@ -532,7 +562,14 @@ export default function SantaRush() {
   const onSpotted = useCallback(
     (towerId: string) => {
       const r = runRef.current;
-      if (!r || Date.now() - lastSpot.current < SPOT_COOLDOWN_MS) return;
+      if (!r) {
+        // free flight: the watch cannot bust a sleigh with nothing in it
+        if (Date.now() - lastSpot.current < 8000) return;
+        lastSpot.current = Date.now();
+        toast("The night watch spotted you. Lucky your sack is empty!");
+        return;
+      }
+      if (Date.now() - lastSpot.current < SPOT_COOLDOWN_MS) return;
       lastSpot.current = Date.now();
       flashBust();
       toast("Spotted by the night watch! Climb above the searchlights.", "warning");
@@ -566,6 +603,12 @@ export default function SantaRush() {
     setPage("play");
   }, [placePlayer, setPage, sleighSpot]);
 
+  /** Leave the city: a delivery night ends with its summary; free flight just goes home. */
+  const flyHome = useCallback(() => {
+    if (runRef.current) void finishNight();
+    else backToVillage();
+  }, [finishNight, backToVillage]);
+
   // ------------------------------------------------------------------- misc
   const toggleMute = useCallback(() => {
     setMuted((m) => {
@@ -590,7 +633,11 @@ export default function SantaRush() {
         if (e.code === "KeyE" || e.code === "Enter") void deliver();
         return;
       }
-      if (page !== "play" || flightStart) return;
+      if (page === "play" && flightStart) {
+        if (e.code === "KeyE" || e.code === "Enter") void land();
+        return;
+      }
+      if (page !== "play") return;
       if (dialogue) {
         if (e.code === "Escape") setDialogue(null);
         const n = Number(e.key);
@@ -604,7 +651,7 @@ export default function SantaRush() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [page, flightStart, dialogue, nearest, nearSleigh, choose, openDialogue, toggleMute, deliver, boardSleigh]);
+  }, [page, flightStart, dialogue, nearest, nearSleigh, choose, openDialogue, toggleMute, deliver, boardSleigh, land]);
 
   // walking away ends the conversation
   useEffect(() => {
@@ -642,7 +689,7 @@ export default function SantaRush() {
 
   return (
     <div className="relative h-full w-full select-none">
-      {page === "city" && run ? (
+      {page === "city" ? (
         <>
           <CityCanvas
             city={world.city}
@@ -650,7 +697,8 @@ export default function SantaRush() {
             delivered={delivered}
             quality={quality}
             locked={false}
-            sackFill={Math.min(1, (run.gifts_taken - run.delivered) / Math.max(1, run.gifts_taken))}
+            sackFill={run ? Math.min(1, (run.gifts_taken - run.delivered) / Math.max(1, run.gifts_taken)) : 0}
+            deliveries={!!run}
             onTarget={setTarget}
             onSpotted={onSpotted}
           />
@@ -663,7 +711,7 @@ export default function SantaRush() {
             bustFlash={bustFlash}
             toasts={toasts}
             onDeliver={() => void deliver()}
-            onEnd={() => void finishNight()}
+            onEnd={flyHome}
           />
         </>
       ) : (
@@ -723,14 +771,19 @@ export default function SantaRush() {
           onToggleQuality={toggleQuality}
           nearSleigh={nearSleigh}
           flying={!!flightStart}
+          delivering={!!run}
           onBoard={() => void boardSleigh()}
           online={online}
           isPhone={isPhone}
           onLogout={logout}
         />
       )}
-      {isPhone && !dialogue && ((page === "play" && save) || (page === "city" && run)) && (
-        <TouchControls mode={page === "city" || flightStart ? "fly" : "walk"} canDrop={page === "city" && !!target} />
+      {isPhone && !dialogue && ((page === "play" && save) || page === "city") && (
+        <TouchControls
+          mode={page === "city" || flightStart ? "fly" : "walk"}
+          canDrop={page === "city" && !!run && !!target}
+          canLand={page === "play" && !!flightStart}
+        />
       )}
       {aiming && !mouseLocked && aimHint !== "hidden" && (
         <div

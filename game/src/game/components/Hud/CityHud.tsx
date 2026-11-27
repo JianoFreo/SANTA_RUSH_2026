@@ -8,7 +8,8 @@ import Toasts from "./Hud/Toasts";
 
 interface Props {
   city: City;
-  run: CityRun;
+  /** null = free flight (no gifts): sightseeing only. */
+  run: CityRun | null;
   runtime: RefObject<Runtime>;
   target: CityHouse | null;
   busy: boolean;
@@ -18,7 +19,7 @@ interface Props {
   onEnd: () => void;
 }
 
-function CityMap({ city, run, runtime }: { city: City; run: CityRun; runtime: RefObject<Runtime> }) {
+function CityMap({ city, run, runtime }: { city: City; run: CityRun | null; runtime: RefObject<Runtime> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const runRef = useRef(run);
   runRef.current = run;
@@ -39,7 +40,7 @@ function CityMap({ city, run, runtime }: { city: City; run: CityRun; runtime: Re
       if (now - last < 80) return;
       last = now;
       const t = Date.now() / 1000 + runtime.current.serverOffset;
-      const delivered = new Set(runRef.current.delivered_houses);
+      const delivered = new Set(runRef.current?.delivered_houses ?? []);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.fillStyle = "rgba(10,21,48,0.9)";
       g.fillRect(0, 0, SIZE, SIZE);
@@ -86,12 +87,43 @@ export default function CityHud({ city, run, runtime, target, busy, bustFlash, t
     return () => clearInterval(id);
   }, []);
 
+  const awake = target ? kidsAwake(target, now / 1000 + runtime.current.serverOffset) : false;
+
+  if (!run) {
+    // free flight: sightseeing over the rooftops, nothing to deliver
+    return (
+      <div className="pointer-events-none absolute inset-0 p-4">
+        <div className="flex items-start justify-between gap-4">
+          <section className="panel pointer-events-auto w-72 px-4 py-3" aria-label="Free flight">
+            <h2 className="font-display text-lg font-bold">{city.name}</h2>
+            <p className="mt-1 text-sm text-accent">Free flight</p>
+            <p className="mt-1 text-xs leading-snug text-text-muted">
+              Your sack is empty, so there is nothing to deliver tonight. Explore the rooftops, then fly home. Help the elves make
+              toys to come back with gifts and score on the leaderboard.
+            </p>
+            <button
+              type="button"
+              onClick={onEnd}
+              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-night-950 hover:bg-accent-strong"
+            >
+              Fly home
+            </button>
+          </section>
+          <CityMap city={city} run={null} runtime={runtime} />
+        </div>
+        <Toasts toasts={toasts} />
+        <div className="absolute inset-x-0 bottom-8 flex justify-center">
+          <div className="panel px-4 py-2 text-xs text-text-muted">Mouse or A/D steer · W/S speed · Space climb · Shift dive</div>
+        </div>
+      </div>
+    );
+  }
+
   const elapsed = (now - Date.parse(run.started_at)) / 1000;
   const left = Math.max(0, city.night_seconds - elapsed);
   const mm = Math.floor(left / 60);
   const ss = String(Math.floor(left % 60)).padStart(2, "0");
   const sack = run.gifts_taken - run.delivered;
-  const awake = target ? kidsAwake(target, now / 1000 + runtime.current.serverOffset) : false;
 
   return (
     <div className="pointer-events-none absolute inset-0 p-4">

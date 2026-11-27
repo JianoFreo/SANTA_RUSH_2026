@@ -13,7 +13,7 @@ const LIT = new Color("#ffcf7a");
 const LIT_GLOW = new Color("#ff9e3d");
 const DARK = new Color("#1d2740");
 
-function House({ house, delivered, runtime }: { house: CityHouse; delivered: boolean; runtime: RefObject<Runtime> }) {
+function House({ house, delivered, runtime, markers }: { house: CityHouse; delivered: boolean; runtime: RefObject<Runtime>; markers: boolean }) {
   const windows = useMemo(() => new MeshStandardMaterial({ color: DARK, emissive: LIT_GLOW, emissiveIntensity: 0 }), []);
   const marker = useRef<Mesh>(null);
   const awake = useRef<boolean | null>(null);
@@ -77,7 +77,7 @@ function House({ house, delivered, runtime }: { house: CityHouse; delivered: boo
         <meshBasicMaterial color="#05070c" />
       </mesh>
       {/* marker: a gold gift over chimneys still waiting, nothing once delivered */}
-      {!delivered && (
+      {markers && !delivered && (
         <mesh ref={marker} position={[house.chimney.x, house.chimney.top + 2.2, house.chimney.z]}>
           <octahedronGeometry args={[0.45, 0]} />
           <meshStandardMaterial color="#ffd24d" emissive="#ffb000" emissiveIntensity={1.8} toneMapped={false} />
@@ -87,11 +87,11 @@ function House({ house, delivered, runtime }: { house: CityHouse; delivered: boo
   );
 }
 
-export default function CityHouses({ houses, delivered, runtime }: { houses: CityHouse[]; delivered: Set<string>; runtime: RefObject<Runtime> }) {
+export default function CityHouses({ houses, delivered, runtime, markers }: { houses: CityHouse[]; delivered: Set<string>; runtime: RefObject<Runtime>; markers: boolean }) {
   return (
     <group>
       {houses.map((h) => (
-        <House key={h.house_id} house={h} delivered={delivered.has(h.house_id)} runtime={runtime} />
+        <House key={h.house_id} house={h} delivered={delivered.has(h.house_id)} runtime={runtime} markers={markers} />
       ))}
     </group>
   );

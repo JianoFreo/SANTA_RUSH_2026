@@ -29,6 +29,8 @@ export interface HudProps {
   nearSleigh: boolean;
   /** In the air, heading for the portal. */
   flying: boolean;
+  /** The flight carries gifts (a delivery night) rather than a free flight. */
+  delivering: boolean;
   onBoard: () => void;
   /** Usernames of everyone in the world (incl. this player). */
   online: string[];
@@ -37,7 +39,7 @@ export interface HudProps {
   onLogout: () => void;
 }
 
-export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false, onLogout }: HudProps) {
+export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false, onLogout, delivering }: HudProps) {
   const [helpOpen, setHelpOpen] = useState(false);
   const activeTasks = world.quests.filter((q) => save.quests[q.quest_id] === "active").length;
   const speaker = dialogue ? world.villagers.find((v) => v.villager_id === dialogue.villager_id) : undefined;
@@ -68,9 +70,13 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
       <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-3 px-4">
         {flying ? (
           <div className="panel px-4 py-2.5 text-center text-sm">
-            <span className="font-bold text-accent">Fly into the glowing portal above the village.</span>
+            <span className="font-bold text-accent">
+              {delivering ? "Fly into the glowing portal above the village to deliver." : "Free flight: roam anywhere, or take the portal to the city."}
+            </span>
             <span className="block text-xs text-text-muted">
-              {isPhone ? "Joystick to fly · drag to steer · Up / Down buttons" : "Mouse or A/D to steer · W/S speed · Space climb · Shift dive"}
+              {isPhone
+                ? "Joystick to fly · drag to steer · Up / Down · Land"
+                : "Mouse or A/D to steer · W/S speed · Space climb · Shift dive · E to land"}
             </span>
           </div>
         ) : dialogue && speaker ? (
@@ -79,8 +85,7 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
           <button
             type="button"
             onClick={onBoard}
-            disabled={save.gifts <= 0}
-            className="panel pointer-events-auto flex items-center gap-3 px-4 py-2.5 text-left disabled:opacity-80"
+            className="panel pointer-events-auto flex items-center gap-3 px-4 py-2.5 text-left"
           >
             <span className="keycap">E</span>
             <span className="text-sm">
@@ -89,7 +94,10 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
                   Board the sleigh with <span className="font-bold text-accent">{save.gifts} gifts</span> and fly to the city
                 </>
               ) : (
-                <span className="text-text-muted">The sleigh is ready, but your sack is empty. Help the elves first.</span>
+                <>
+                  Take the sleigh for a <span className="font-bold text-accent">free flight</span>
+                  <span className="text-text-muted"> (no gifts yet)</span>
+                </>
               )}
             </span>
           </button>
