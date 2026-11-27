@@ -1,21 +1,25 @@
+import { createServer } from "node:http";
 import { createApp } from "./app.js";
 import { ENV } from "./config/env.js";
-import { flushStore, loadStore } from "./config/store.js";
-import { closeAllVillageStreams } from "./services/village-sse/index.js";
+import { closeDb, connectNeon } from "./config/db.js";
+import { attachRealtime, lobby } from "./services/lobby/index.js";
 
-loadStore();
+await connectNeon();
 
-const server = createApp().listen(ENV.PORT, () => {
-  console.log(`Santa Rush server on http://localhost:${ENV.PORT} (${ENV.NODE_ENV})`);
+const server = createServer(createApp());
+attachRealtime(server);
+
+server.listen(ENV.PORT, () => {
+  console.log(`Santa Rush server on http://localhost:${ENV.PORT} (${ENV.NODE_ENV}), max ${ENV.MAX_PLAYERS} players, realtime at /ws`);
 });
 
-function shutdown(signal: string) {
-  console.log(`${signal} received, saving and closing`);
-  flushStore();
-  closeAllVillageStreams();
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 3000).unref();
+async function shutdown(signal: string) {
+  console.log(`${signal} received, closing`);
+  lobby.stop();
+  server.close(() => undefined);
+  await closeDb();
+  process.exit(0);
 }
 
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
