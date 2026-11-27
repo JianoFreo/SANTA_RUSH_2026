@@ -8,6 +8,7 @@ import ReindeerModel from "../../../Characters/ReindeerModel";
 import SantaModel from "../../../Characters/SantaModel";
 import { useMotion } from "../../../Characters/motion";
 import { GiftBox } from "./Toys";
+import Sculpt from "../../../Characters/sculpt/Sculpt";
 
 interface Props {
   parked: { x: number; y: number; z: number; rotation: number };
@@ -20,75 +21,40 @@ interface Props {
 function SleighBody({ lanterns, sackFill }: { lanterns: boolean; sackFill: number }) {
   return (
     <group>
-      {/* runners */}
-      {[-0.95, 0.95].map((x) => (
-        <group key={x} position={[x, 0, 0]}>
-          <mesh position={[0, 0.12, 0]} castShadow>
-            <boxGeometry args={[0.12, 0.12, 5.2]} />
-            <meshStandardMaterial color="#e8b84a" metalness={0.7} roughness={0.3} />
-          </mesh>
-          <mesh position={[0, 0.75, 2.6]} rotation={[0, Math.PI / 2, 0]}>
-            <torusGeometry args={[0.65, 0.07, 6, 14, Math.PI]} />
-            <meshStandardMaterial color="#e8b84a" metalness={0.7} roughness={0.3} />
-          </mesh>
-          {[-1.6, 0, 1.6].map((z) => (
-            <mesh key={z} position={[0, 0.45, z]}>
-              <boxGeometry args={[0.1, 0.6, 0.1]} />
-              <meshStandardMaterial color="#e8b84a" metalness={0.7} roughness={0.3} />
-            </mesh>
-          ))}
-        </group>
-      ))}
-      {/* body */}
-      <mesh position={[0, 1.25, -0.3]} castShadow receiveShadow>
-        <boxGeometry args={[2.3, 1.1, 3.8]} />
-        <meshStandardMaterial color="#b3202a" roughness={0.45} />
-      </mesh>
-      <mesh position={[0, 2, -1.9]} castShadow>
-        <boxGeometry args={[2.3, 1.6, 0.6]} />
-        <meshStandardMaterial color="#b3202a" roughness={0.45} />
-      </mesh>
-      <mesh position={[0, 1.85, 1.35]} rotation={[0.5, 0, 0]} castShadow>
-        <boxGeometry args={[2.3, 0.9, 0.4]} />
-        <meshStandardMaterial color="#b3202a" roughness={0.45} />
-      </mesh>
-      {[-1.17, 1.17].map((x) => (
-        <mesh key={x} position={[x, 1.25, -0.3]}>
-          <boxGeometry args={[0.05, 0.7, 3.4]} />
-          <meshStandardMaterial color="#e8b84a" metalness={0.7} roughness={0.3} />
-        </mesh>
-      ))}
-      <mesh position={[0, 1.85, -1.2]}>
-        <boxGeometry args={[2.1, 0.25, 1]} />
-        <meshStandardMaterial color="#2f5a3a" />
-      </mesh>
-      {/* cargo: grows with the sack */}
-      <group position={[0, 1.8, -0.4]} scale={0.6 + sackFill * 0.9}>
-        <mesh castShadow>
-          <sphereGeometry args={[0.8, 14, 12]} />
-          <meshStandardMaterial color="#8b6a43" roughness={1} />
-        </mesh>
-        {sackFill > 0.3 && <GiftBox position={[0.7, 0.2, 0.5]} scale={1.4} color="#3c7fd8" />}
-        {sackFill > 0.6 && <GiftBox position={[-0.7, 0.1, 0.6]} scale={1.2} color="#3cb878" />}
+      {/* one sculpted surface: lacquered hull, scrolls, back rest, gold runners */}
+      <Sculpt id="sleigh" />
+      {/* cargo: the same burlap sack Santa carries, growing with the gift count */}
+      <group position={[0, 1.95, -0.55]} scale={0.75 + sackFill * 0.6}>
+        <Sculpt id="santaSack" />
+        {sackFill > 0.3 && <GiftBox position={[0.75, -0.35, 0.45]} scale={1.4} color="#3c7fd8" />}
+        {sackFill > 0.6 && <GiftBox position={[-0.75, -0.4, 0.5]} scale={1.2} color="#3cb878" />}
       </group>
-      {/* lanterns */}
-      {[-1.1, 1.1].map((x) => (
-        <group key={x} position={[x, 2.4, 1.5]}>
+      {/* lanterns on the dash */}
+      {[-1.08, 1.08].map((x) => (
+        <group key={x} position={[x, 2.55, 1.25]}>
           <mesh position={[0, -0.3, 0]}>
-            <cylinderGeometry args={[0.03, 0.03, 0.6, 5]} />
-            <meshStandardMaterial color="#2a2a33" />
+            <cylinderGeometry args={[0.025, 0.03, 0.6, 10]} />
+            <meshStandardMaterial color="#c9a14a" metalness={1} roughness={0.3} />
           </mesh>
           <mesh>
-            <boxGeometry args={[0.3, 0.4, 0.3]} />
-            <meshStandardMaterial
-              color={lanterns ? "#ffe08a" : "#555a66"}
+            <sphereGeometry args={[0.16, 20, 16]} />
+            <meshPhysicalMaterial
+              color={lanterns ? "#ffe08a" : "#8a8f99"}
               emissive={lanterns ? "#ffb000" : "#000000"}
               emissiveIntensity={lanterns ? 4 : 0}
+              roughness={0.1}
+              transmission={lanterns ? 0 : 0.6}
+              transparent
+              opacity={lanterns ? 1 : 0.7}
             />
+          </mesh>
+          <mesh position={[0, 0.17, 0]}>
+            <coneGeometry args={[0.12, 0.12, 16]} />
+            <meshStandardMaterial color="#c9a14a" metalness={1} roughness={0.3} />
           </mesh>
         </group>
       ))}
-      {lanterns && <pointLight position={[0, 2.6, 1.6]} color="#ffcf6a" intensity={18} distance={12} decay={1.6} />}
+      {lanterns && <pointLight position={[0, 2.6, 1.4]} color="#ffcf6a" intensity={18} distance={12} decay={1.6} />}
     </group>
   );
 }
@@ -140,7 +106,7 @@ export default function Sleigh({ parked, lanterns, sackFill, flying, runtime }: 
     <group ref={group}>
       <SleighBody lanterns={lanterns || flying} sackFill={sackFill} />
       {flying && (
-        <group position={[0, 0.6, -0.6]}>
+        <group position={[0, 1.08, -1.0]}>
           <SantaModel motion={santaMotion} sackFill={0} seated />
         </group>
       )}

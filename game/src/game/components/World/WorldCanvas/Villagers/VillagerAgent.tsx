@@ -131,6 +131,8 @@ export default function VillagerAgent({ villager, index, station, phase, runtime
     if (group.current) {
       group.current.position.set(b.x, y, b.z);
       group.current.rotation.y = b.heading;
+      // far beyond the fog: skip drawing the sculpted model entirely
+      group.current.visible = dPlayer < 95;
     }
     runtime.current.villagers.set(villager.villager_id, { x: b.x, z: b.z, heading: b.heading });
 

@@ -13,6 +13,11 @@ import {
 } from "three";
 
 export type SurfaceName =
+  | "velour_velvet"
+  | "wool_boucle"
+  | "knitted_fleece"
+  | "fabric_leather_02"
+  | "rough_linen"
   | "snow_02"
   | "bark_brown_02"
   | "brown_planks_05"
@@ -70,40 +75,6 @@ export function surface(name: SurfaceName, opts: SurfaceOptions = {}): MeshStand
     vertexColors: opts.vertexColors ?? false,
   });
   m.normalScale.setScalar(opts.normalScale ?? 1);
-  materials.set(key, m);
-  return m;
-}
-
-/** Felt / wool / velvet for clothing: soft sheen at grazing angles, fuzzy relief. */
-export function cloth(color: string, opts: { sheen?: string; fuzzy?: boolean } = {}): MeshPhysicalMaterial {
-  const key = `cloth|${color}|${opts.sheen}|${opts.fuzzy}`;
-  const cached = materials.get(key);
-  if (cached) return cached as MeshPhysicalMaterial;
-  const m = new MeshPhysicalMaterial({
-    color,
-    roughness: opts.fuzzy ? 1 : 0.78,
-    sheen: 0.7,
-    sheenRoughness: 0.6,
-    sheenColor: new Color(opts.sheen ?? color).lerp(new Color("#ffffff"), opts.fuzzy ? 0.35 : 0.08),
-    normalMap: texture("snow_02", "nor", opts.fuzzy ? 0.18 : 0.35),
-  });
-  m.normalScale.setScalar(opts.fuzzy ? 1.6 : 0.35);
-  materials.set(key, m);
-  return m as MeshPhysicalMaterial;
-}
-
-/** Skin with a soft, slightly translucent look. */
-export function skin(color = "#f0c3a0"): MeshPhysicalMaterial {
-  const key = `skin|${color}`;
-  const cached = materials.get(key);
-  if (cached) return cached as MeshPhysicalMaterial;
-  const m = new MeshPhysicalMaterial({
-    color,
-    roughness: 0.55,
-    sheen: 0.6,
-    sheenColor: new Color("#ffb59a"),
-    sheenRoughness: 0.4,
-  });
   materials.set(key, m);
   return m;
 }
