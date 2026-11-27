@@ -1,6 +1,6 @@
 import { useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Stars } from "@react-three/drei";
+import { Environment as ImageLight, Stars } from "@react-three/drei";
 import { AdditiveBlending, Color, DoubleSide, Object3D, ShaderMaterial, type DirectionalLight } from "three";
 import type { Runtime } from "../../../../interface/Game";
 
@@ -66,7 +66,7 @@ function Aurora() {
   );
 }
 
-export default function Environment({ runtime }: { runtime: RefObject<Runtime> }) {
+export default function Environment({ runtime, high }: { runtime: RefObject<Runtime>; high: boolean }) {
   const sun = useRef<DirectionalLight>(null);
   const target = useMemo(() => new Object3D(), []);
   const sky = useRef<Object3D>(null);
@@ -78,7 +78,8 @@ export default function Environment({ runtime }: { runtime: RefObject<Runtime> }
     const fx = (p.x + focus.x) / 2;
     const fz = (p.z + focus.z) / 2;
     if (sun.current) {
-      sun.current.position.set(fx + 40, p.y + 70, fz + 25);
+      // light comes from the moon (north-east, high)
+      sun.current.position.set(fx + 55, p.y + 80, fz - 75);
       target.position.set(fx, p.y, fz);
       target.updateMatrixWorld();
     }
@@ -88,16 +89,19 @@ export default function Environment({ runtime }: { runtime: RefObject<Runtime> }
   return (
     <>
       <color attach="background" args={["#0a1530"]} />
-      <fog attach="fog" args={["#1a2b52", 60, 290]} />
-      <hemisphereLight args={["#a9c1ff", "#3b4a72", 1.25]} />
-      <ambientLight intensity={0.25} color="#8fa6e0" />
+      <fogExp2 attach="fog" args={["#1d2e55", 0.0062]} />
+      {/* image-based light from a real night sky: gives every material believable reflections */}
+      <ImageLight files="/hdri/night_1k.hdr" environmentIntensity={high ? 0.9 : 0.6} environmentRotation={[0, 1.2, 0]} />
+      <hemisphereLight args={["#a9c1ff", "#2b3656", high ? 0.75 : 1.05]} />
+      <ambientLight intensity={0.12} color="#8fa6e0" />
       <directionalLight
         ref={sun}
         target={target}
         castShadow
-        intensity={1.7}
+        intensity={2.1}
         color="#d6e2ff"
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={high ? [4096, 4096] : [1024, 1024]}
+        shadow-radius={high ? 4 : 1}
         shadow-camera-left={-55}
         shadow-camera-right={55}
         shadow-camera-top={55}

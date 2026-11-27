@@ -1,7 +1,8 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Group, Mesh } from "three";
-import { Roof, Window, Wreath } from "./parts";
+import { MBox, Roof, Window, Wreath } from "./parts";
+import { paintedWood, stone, wood } from "../../surfaces";
 import SignBoard from "./SignBoard";
 import { GiftBox } from "./Toys";
 
@@ -76,32 +77,22 @@ function Smoke({ position }: { position: [number, number, number] }) {
 export default function Workshop() {
   return (
     <group>
-      <mesh position={[0, -0.4, 0]} receiveShadow castShadow>
-        <boxGeometry args={[W + 1.2, 1.6, D + 1.2]} />
-        <meshStandardMaterial color="#8d93a3" roughness={1} />
-      </mesh>
-      <mesh position={[0, H / 2 + 0.4, 0]} castShadow receiveShadow>
-        <boxGeometry args={[W, H, D]} />
-        <meshStandardMaterial color="#9c2f2f" roughness={0.85} />
-      </mesh>
+      <MBox size={[W + 1.2, 1.6, D + 1.2]} material={stone("#b9b3ab")} position={[0, -0.4, 0]} />
+      <MBox size={[W, H, D]} material={paintedWood("#8e2a25")} position={[0, H / 2 + 0.4, 0]} />
       {/* timber frame */}
       {[-W / 2, -W / 4, 0, W / 4, W / 2].map((x) => (
-        <mesh key={x} position={[x, H / 2 + 0.4, D / 2 + 0.06]}>
-          <boxGeometry args={[0.45, H, 0.2]} />
-          <meshStandardMaterial color="#4a2f1c" />
-        </mesh>
+        <MBox key={x} size={[0.45, H, 0.22]} material={wood("#6b4a34")} position={[x, H / 2 + 0.4, D / 2 + 0.06]} />
       ))}
-      <mesh position={[0, H + 0.3, D / 2 + 0.06]}>
-        <boxGeometry args={[W, 0.45, 0.2]} />
-        <meshStandardMaterial color="#4a2f1c" />
-      </mesh>
+      {[-W / 2, W / 2].map((x) =>
+        [-D / 2, D / 2].map((z) => (
+          <MBox key={`${x}${z}`} size={[0.5, H, 0.5]} material={wood("#6b4a34")} position={[x, H / 2 + 0.4, z]} />
+        )),
+      )}
+      <MBox size={[W, 0.45, 0.22]} material={wood("#6b4a34")} position={[0, H + 0.3, D / 2 + 0.06]} />
       <Roof length={W + 1.6} span={D + 2.4} height={6.5} color="#5a2a22" position={[0, H + 0.4, 0]} />
 
       {/* door */}
-      <mesh position={[0, 3.2, D / 2 + 0.1]}>
-        <boxGeometry args={[4.6, 5.6, 0.25]} />
-        <meshStandardMaterial color="#5b3420" />
-      </mesh>
+      <MBox size={[4.6, 5.6, 0.25]} material={wood("#7a5238")} position={[0, 3.2, D / 2 + 0.1]} />
       <mesh position={[0, 3.2, D / 2 + 0.25]}>
         <boxGeometry args={[0.12, 5.6, 0.05]} />
         <meshStandardMaterial color="#e8b84a" metalness={0.6} roughness={0.3} />
@@ -124,10 +115,7 @@ export default function Workshop() {
       )}
 
       {/* chimney */}
-      <mesh position={[8, H + 5, -3]} castShadow>
-        <boxGeometry args={[2, 6, 2]} />
-        <meshStandardMaterial color="#7b3b2e" roughness={1} />
-      </mesh>
+      <MBox size={[2, 6, 2]} material={stone("#b07462")} position={[8, H + 5, -3]} />
       <mesh position={[8, H + 8.1, -3]}>
         <boxGeometry args={[2.3, 0.4, 2.3]} />
         <meshStandardMaterial color="#f4f8ff" />

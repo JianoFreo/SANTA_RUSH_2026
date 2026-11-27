@@ -22,9 +22,11 @@ export interface HudProps {
   onTalk: (villagerId: string) => void;
   onChoose: (action: DialogueAction) => void;
   onToggleMute: () => void;
+  quality: "high" | "low";
+  onToggleQuality: () => void;
 }
 
-export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute }: HudProps) {
+export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality }: HudProps) {
   const [helpOpen, setHelpOpen] = useState(true);
   const speaker = dialogue ? world.villagers.find((v) => v.villager_id === dialogue.villager_id) : undefined;
 
@@ -48,7 +50,14 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
         )}
       </div>
 
-      <ControlsHelp open={helpOpen} onToggle={() => setHelpOpen((o) => !o)} muted={muted} onToggleMute={onToggleMute} />
+      <ControlsHelp
+        open={helpOpen}
+        onToggle={() => setHelpOpen((o) => !o)}
+        muted={muted}
+        onToggleMute={onToggleMute}
+        quality={quality}
+        onToggleQuality={onToggleQuality}
+      />
     </div>
   );
 }

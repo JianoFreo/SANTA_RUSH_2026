@@ -85,3 +85,20 @@ when something meaningful happens: the nearest villager, the open dialogue, or t
 **Saves.** The save id is kept in `localStorage`. On the server, saves are held in
 memory and written to `server/data/saves.json` (gitignored). To move to Postgres,
 change `config/store.ts`; the controllers do not need to change.
+
+## Graphics
+
+- **Rendering**: ACES tone mapping, N8AO ambient occlusion, bloom, vignette, SMAA,
+  image-based lighting from a night HDRI, soft 4096px moon shadows, and exponential fog.
+  The **Graphics: High / Low** button in the HUD turns the post-processing off and lowers
+  the shadow and pixel resolution for slower machines. The choice is saved in the browser.
+- **Surfaces**: scanned PBR textures (colour, normal, roughness). Every mesh uses metric
+  UVs (`surfaces.ts` → `metricBox`), so a plank or slate tile is the same real size everywhere.
+- **Procedural shapes**: pines and firs are stacked tiers of drooping, noise-warped branches
+  with patchy snow on top (`utils/treeGeometry.ts`, 5 variants, instanced). Boulders are
+  displaced spheres with snow on their upward faces. Characters use lathed silhouettes,
+  noise-fluffed fur and beards, and glossy eyes (`components/Characters/shapes.ts`).
+
+Texture and HDRI credits: [Poly Haven](https://polyhaven.com), CC0. Textures: `snow_02`,
+`bark_brown_02`, `brown_planks_05`, `red_slate_roof_tiles_01`, `cobblestone_floor_01`,
+`aerial_rocks_02`. HDRI: `kloppenheim_02`.

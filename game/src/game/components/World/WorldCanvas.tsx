@@ -5,6 +5,7 @@ import type { Save } from "../../../interface/Save";
 import type { Spawn, World } from "../../../interface/World";
 import { ColliderGrid, landmarkCollider } from "../../../utils/collision";
 import { generateForest, treeCanopyRadius, treeColliderRadius } from "../../../utils/forest";
+import { generateRocks } from "../../../utils/rocks";
 import Environment from "./WorldCanvas/Environment";
 import Terrain from "./WorldCanvas/Terrain";
 import Forest from "./WorldCanvas/Forest";
@@ -15,8 +16,11 @@ import Villagers from "./WorldCanvas/Villagers";
 import Player from "./WorldCanvas/Player";
 import Snowfall from "./WorldCanvas/Snowfall";
 import ShowcaseCamera from "./WorldCanvas/ShowcaseCamera";
+import Rocks from "./WorldCanvas/Rocks";
+import PostFX from "./WorldCanvas/PostFX";
 
 export type WorldMode = "attract" | "play" | "finale";
+export type Quality = "high" | "low";
 
 interface Props {
   world: World;
@@ -27,10 +31,13 @@ interface Props {
   talkingTo: string | null;
   onNearestChange: (villagerId: string | null) => void;
   onPickup: (spawn: Spawn) => void;
+  quality: Quality;
 }
 
-export default function WorldCanvas({ world, save, runtime, mode, locked, talkingTo, onNearestChange, onPickup }: Props) {
+export default function WorldCanvas({ world, save, runtime, mode, locked, talkingTo, onNearestChange, onPickup, quality }: Props) {
   const trees = useMemo(() => generateForest(world), [world]);
+  const rocks = useMemo(() => generateRocks(world, trees), [world, trees]);
+  const high = quality === "high";
 
   // Static colliders: buildings, props and every tree trunk.
   const grid = useMemo(() => {
@@ -40,23 +47,27 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
       if (c) g.add(c);
     }
     trees.forEach((t, i) => g.add({ kind: "circle", x: t.x, z: t.z, r: treeColliderRadius(t), view: treeCanopyRadius(t), tree: i }));
+    for (const r of rocks) if (r.solid) g.add({ kind: "circle", x: r.x, z: r.z, r: r.size * 0.85 });
     return g;
-  }, [world, trees]);
+  }, [world, trees, rocks]);
 
   const sackFill = save ? save.gifts / world.gifts_goal : 0;
 
   return (
     <Canvas
+      key={quality}
       shadows="percentage"
-      dpr={[1, 1.75]}
+      flat={high}
+      dpr={high ? [1, 1.75] : [0.75, 1]}
       camera={{ fov: 55, near: 0.1, far: 700, position: [0, 14, 48] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       className="absolute inset-0"
     >
       <Suspense fallback={null}>
-        <Environment runtime={runtime} />
+        <Environment runtime={runtime} high={high} />
         <Terrain />
         <Forest trees={trees} runtime={runtime} />
+        <Rocks rocks={rocks} />
         <Lamps />
         <Landmarks world={world} save={save} runtime={runtime} flying={mode === "finale"} />
         <Collectibles world={world} save={save} runtime={runtime} />
@@ -75,6 +86,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
         />
         <Snowfall />
         {mode !== "play" && <ShowcaseCamera mode={mode} runtime={runtime} />}
+        {high && <PostFX />}
       </Suspense>
     </Canvas>
   );

@@ -1,25 +1,30 @@
 import { useMemo } from "react";
-import { BufferAttribute, Color, PlaneGeometry } from "three";
+import { BufferAttribute, CircleGeometry, Color, PlaneGeometry } from "three";
 import { heightAt, smoothstep, WORLD_SIZE } from "../../../../utils/terrain";
-import { pathDistance } from "../../../../utils/paths";
+import { pathDistance, PLAZA_RADIUS } from "../../../../utils/paths";
+import { fbm } from "../../../../utils/noise";
+import { surface } from "../surfaces";
 
-const SEGMENTS = 220;
+const SEGMENTS = 300;
 
 export default function Terrain() {
   const geometry = useMemo(() => {
     const geo = new PlaneGeometry(WORLD_SIZE, WORLD_SIZE, SEGMENTS, SEGMENTS);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as BufferAttribute;
+    const uv = geo.attributes.uv as BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
-      pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      pos.setY(i, heightAt(x, z));
+      uv.setXY(i, x, z); // metric UVs: textures tile at their real size
     }
     geo.computeVertexNormals();
 
-    const snow = new Color("#eef3fb");
-    const shade = new Color("#a9bddf");
-    const path = new Color("#cbbfae");
-    const plaza = new Color("#d9cbb6");
-    const rock = new Color("#7d8aa3");
+    const snow = new Color("#f4f7fd");
+    const blue = new Color("#b9c9e6"); // shaded hollows pick up sky blue
+    const trodden = new Color("#d3cbbf");
+    const rock = new Color("#6c6f78");
     const c = new Color();
     const normals = geo.attributes.normal as BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
@@ -27,23 +32,39 @@ export default function Terrain() {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const slope = 1 - normals.getY(i);
-      c.copy(snow).lerp(shade, Math.min(1, slope * 3.2));
-      if (slope > 0.32) c.lerp(rock, smoothstep(0.32, 0.55, slope));
+      const n = fbm(x * 0.05, 0, z * 0.05, 4);
+      c.copy(snow).lerp(blue, Math.min(1, slope * 2.4 + Math.max(0, -n) * 0.35));
+      // wind-scoured rock shows through on steep slopes
+      if (slope > 0.3) c.lerp(rock, smoothstep(0.3, 0.55, slope + n * 0.08));
       const pd = pathDistance(x, z);
-      if (pd < 2.4) c.lerp(Math.hypot(x, z) < 11 ? plaza : path, smoothstep(2.4, 0.6, pd) * 0.85);
-      // subtle sparkle variation so the snow is not a flat sheet
-      const n = Math.sin(x * 1.7) * Math.cos(z * 1.3) * 0.025;
-      colors[i * 3] = c.r + n;
-      colors[i * 3 + 1] = c.g + n;
-      colors[i * 3 + 2] = c.b + n;
+      if (pd < 2.6) c.lerp(trodden, smoothstep(2.6, 0.4, pd + fbm(x * 0.6, 1, z * 0.6, 2) * 0.8) * 0.7);
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
     }
     geo.setAttribute("color", new BufferAttribute(colors, 3));
     return geo;
   }, []);
 
+  const plaza = useMemo(() => {
+    const g = new CircleGeometry(PLAZA_RADIUS + 0.5, 72);
+    g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position as BufferAttribute;
+    const uv = g.attributes.uv as BufferAttribute;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i), pos.getZ(i));
+    return g;
+  }, []);
+
+  const snowMat = useMemo(
+    () => surface("snow_02", { tile: 2.5, reliefOnly: true, vertexColors: true, normalScale: 0.9 }),
+    [],
+  );
+  const stoneMat = useMemo(() => surface("cobblestone_floor_01", { tile: 2.2, color: "#b8b4ae" }), []);
+
   return (
-    <mesh geometry={geometry} receiveShadow>
-      <meshStandardMaterial vertexColors roughness={0.92} metalness={0} />
-    </mesh>
+    <group>
+      <mesh geometry={geometry} material={snowMat} receiveShadow />
+      <mesh geometry={plaza} material={stoneMat} position={[0, 0.03, 0]} receiveShadow />
+    </group>
   );
 }

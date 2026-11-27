@@ -1,36 +1,35 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Color, InstancedMesh, Object3D, type Mesh } from "three";
+import { BufferAttribute, Color, DoubleSide, InstancedMesh, MeshStandardMaterial, Object3D, type Mesh } from "three";
 import { mulberry32 } from "../../../../../utils/random";
+import { buildPine } from "../../../../../utils/treeGeometry";
 import { GiftBox, ToyTrainLoop } from "./Toys";
 
-const TIERS = [
-  { r: 5.6, h: 5, y: 2 },
-  { r: 4.6, h: 4.5, y: 5 },
-  { r: 3.6, h: 4, y: 7.8 },
-  { r: 2.6, h: 3.5, y: 10.4 },
-  { r: 1.6, h: 3, y: 12.7 },
-];
+/** The plaza tree is the forest fir grown to twice the size. */
+const SCALE = 2.05;
 const BULB_COLORS = ["#ff4d5e", "#ffd24d", "#4dd2ff", "#7dff8a", "#ff8af0"];
 
 export default function ChristmasTree({ trainDone }: { trainDone: boolean }) {
   const bulbs = useRef<InstancedMesh>(null);
   const star = useRef<Mesh>(null);
 
+  const pine = useMemo(() => buildPine(42, true, 0.3), []);
+  const needles = useMemo(() => new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: DoubleSide }), []);
+
+  // hang bulbs on real branch vertices (outer half of each tier), nudged outward
   const spots = useMemo(() => {
     const rand = mulberry32(99);
+    const pos = pine.foliage.attributes.position as BufferAttribute;
     const out: Array<[number, number, number]> = [];
-    TIERS.forEach((tier) => {
-      const n = Math.round(tier.r * 7);
-      for (let i = 0; i < n; i++) {
-        const a = rand() * Math.PI * 2;
-        const v = 0.15 + rand() * 0.7; // along the cone surface
-        const r = tier.r * (1 - v) * 0.98;
-        out.push([Math.cos(a) * r, tier.y + v * tier.h, Math.sin(a) * r]);
-      }
-    });
+    for (let i = 0; i < pos.count && out.length < 170; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      if (y < 1.8 || Math.hypot(x, z) < 0.6 || rand() > 0.28) continue;
+      out.push([x * SCALE * 1.04, y * SCALE - 0.05, z * SCALE * 1.04]);
+    }
     return out;
-  }, []);
+  }, [pine]);
 
   useLayoutEffect(() => {
     const o = new Object3D();
@@ -73,21 +72,16 @@ export default function ChristmasTree({ trainDone }: { trainDone: boolean }) {
         <cylinderGeometry args={[0.6, 0.8, 2.4, 10]} />
         <meshStandardMaterial color="#5b3d27" />
       </mesh>
-      {TIERS.map((t, i) => (
-        <mesh key={i} position={[0, t.y + t.h / 2, 0]} rotation={[0, i * 0.5, 0]} castShadow receiveShadow>
-          <coneGeometry args={[t.r, t.h, 14]} />
-          <meshStandardMaterial color={i % 2 ? "#1f5a3d" : "#1b4d36"} roughness={0.85} flatShading />
-        </mesh>
-      ))}
+      <mesh geometry={pine.foliage} material={needles} scale={SCALE} castShadow receiveShadow />
       <instancedMesh ref={bulbs} args={[undefined, undefined, spots.length]}>
-        <sphereGeometry args={[0.16, 8, 8]} />
+        <sphereGeometry args={[0.13, 10, 10]} />
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
-      <mesh ref={star} position={[0, 16.3, 0]}>
+      <mesh ref={star} position={[0, pine.top * SCALE + 0.4, 0]}>
         <octahedronGeometry args={[0.9, 0]} />
         <meshStandardMaterial color="#ffd24d" emissive="#ffb000" emissiveIntensity={3} toneMapped={false} />
       </mesh>
-      <pointLight position={[0, 16.3, 0]} color="#ffd27a" intensity={60} distance={40} decay={1.4} />
+      <pointLight position={[0, pine.top * SCALE + 0.4, 0]} color="#ffd27a" intensity={60} distance={40} decay={1.4} />
       <pointLight position={[0, 4, 0]} color="#ffb867" intensity={50} distance={26} decay={1.5} />
 
       {/* presents piled under the tree */}

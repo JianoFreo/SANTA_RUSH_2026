@@ -4,6 +4,8 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CanvasTexture, SRGBColorSpace, type Group } from "three";
 import SignBoard from "./SignBoard";
+import { MBox } from "./parts";
+import { wood } from "../../surfaces";
 import { BlockStack, CandyTin, GiftBox, RockingHorse } from "./Toys";
 
 const STYLES: Record<string, { awning: string; label: string }> = {
@@ -140,10 +142,7 @@ export default function Station({ variant, done, toys }: { variant: string; done
   return (
     <group>
       {/* floor */}
-      <mesh position={[0, 0.05, 0]} receiveShadow>
-        <boxGeometry args={[6.2, 0.2, 3.2]} />
-        <meshStandardMaterial color="#7a5a3c" />
-      </mesh>
+      <MBox size={[6.2, 0.2, 3.2]} material={wood("#b08a64")} position={[0, 0.05, 0]} />
       {/* posts */}
       {[
         [-2.9, 1.4],
@@ -151,20 +150,11 @@ export default function Station({ variant, done, toys }: { variant: string; done
         [-2.9, -1.4],
         [2.9, -1.4],
       ].map(([x, z]) => (
-        <mesh key={`${x}${z}`} position={[x, 1.6, z]} castShadow>
-          <boxGeometry args={[0.2, 3.2, 0.2]} />
-          <meshStandardMaterial color="#5b3d27" />
-        </mesh>
+        <MBox key={`${x}${z}`} size={[0.2, 3.2, 0.2]} material={wood("#6b4a34")} position={[x, 1.6, z]} />
       ))}
       {/* back wall + shelf */}
-      <mesh position={[0, 1.4, -1.45]} castShadow receiveShadow>
-        <boxGeometry args={[5.8, 2.8, 0.15]} />
-        <meshStandardMaterial color="#8a6a4a" />
-      </mesh>
-      <mesh position={[0, 1.55, -1.1]} castShadow>
-        <boxGeometry args={[5.4, 0.1, 0.6]} />
-        <meshStandardMaterial color="#5b3d27" />
-      </mesh>
+      <MBox size={[5.8, 2.8, 0.15]} material={wood("#a07c5a")} position={[0, 1.4, -1.45]} />
+      <MBox size={[5.4, 0.1, 0.6]} material={wood("#6b4a34")} position={[0, 1.55, -1.1]} />
       {/* awning */}
       <mesh position={[0, 3.45, 0.2]} rotation={[0.28, 0, 0]} castShadow>
         <boxGeometry args={[6.6, 0.12, 3.8]} />
@@ -175,10 +165,7 @@ export default function Station({ variant, done, toys }: { variant: string; done
         <meshStandardMaterial color="#f4f8ff" roughness={1} />
       </mesh>
       {/* table */}
-      <mesh position={[0, 0.98, 1]} castShadow receiveShadow>
-        <boxGeometry args={[5.4, 0.12, 0.9]} />
-        <meshStandardMaterial color="#a8794c" />
-      </mesh>
+      <MBox size={[5.4, 0.12, 0.9]} material={wood("#c49a6c")} position={[0, 0.98, 1]} />
       {[-2.5, 2.5].map((x) => (
         <mesh key={x} position={[x, 0.5, 1]}>
           <boxGeometry args={[0.15, 0.95, 0.8]} />

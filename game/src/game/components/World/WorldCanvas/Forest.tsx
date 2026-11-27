@@ -1,29 +1,33 @@
-// ~1100 trees in a handful of draw calls: one InstancedMesh per tree part.
+// ~1100 trees in a handful of draw calls: one InstancedMesh per shape variant.
+// Canopies between the camera and Santa are hidden (runtime.occludedTrees).
 import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   CanvasTexture,
-  ConeGeometry,
-  CylinderGeometry,
+  DoubleSide,
   InstancedMesh,
   Matrix4,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Object3D,
   RepeatWrapping,
   SRGBColorSpace,
-  TorusGeometry,
   type BufferGeometry,
   type Material,
 } from "three";
 import type { Runtime } from "../../../../interface/Game";
 import type { TreeSpec } from "../../../../utils/forest";
 import { heightAt } from "../../../../utils/terrain";
+import { buildCandyCane, buildPine, buildTrunk } from "../../../../utils/treeGeometry";
+import { surface } from "../surfaces";
 
 type Placement = (t: TreeSpec, o: Object3D) => void;
 /** A tree plus its index in the full forest (the id the camera occlusion uses). */
 type Indexed = { t: TreeSpec; i: number };
 
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
+const PINE_VARIANTS = 3;
+const FIR_VARIANTS = 2;
 
 function Layer({
   trees,
@@ -93,107 +97,123 @@ function Layer({
 
 function stripeTexture() {
   const c = document.createElement("canvas");
-  c.width = 64;
+  c.width = 128;
   c.height = 64;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#fbf7f2";
-  g.fillRect(0, 0, 64, 64);
-  g.fillStyle = "#d42a3a";
-  for (let i = -64; i < 128; i += 22) {
-    g.beginPath();
-    g.moveTo(i, 0);
-    g.lineTo(i + 11, 0);
-    g.lineTo(i + 11 + 64, 64);
-    g.lineTo(i + 64, 64);
-    g.closePath();
-    g.fill();
+  g.fillStyle = "#fbf6ee";
+  g.fillRect(0, 0, 128, 64);
+  // two red bands and a thin pink one per tile, slanted so they spiral
+  const bands: Array<[number, number, string]> = [
+    [0, 34, "#c8102e"],
+    [52, 8, "#e86a7a"],
+    [74, 34, "#c8102e"],
+  ];
+  for (const [offset, width, color] of bands) {
+    g.fillStyle = color;
+    for (const shift of [0, 128, -128]) {
+      g.beginPath();
+      g.moveTo(offset + shift, 0);
+      g.lineTo(offset + shift + width, 0);
+      g.lineTo(offset + shift + width - 64, 64);
+      g.lineTo(offset + shift - 64, 64);
+      g.closePath();
+      g.fill();
+    }
   }
   const tex = new CanvasTexture(c);
   tex.wrapS = tex.wrapT = RepeatWrapping;
-  tex.repeat.set(1, 3);
+  tex.repeat.set(9, 1);
   tex.colorSpace = SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
-const LAYERS = [0, 1, 2];
+/** Stable per-tree variant pick. */
+const variantOf = (t: TreeSpec, n: number) => Math.abs(Math.floor(t.x * 13.7 + t.z * 7.3)) % n;
 
 export default function Forest({ trees, runtime }: { trees: TreeSpec[]; runtime: RefObject<Runtime> }) {
   const indexed = useMemo(() => trees.map((t, i) => ({ t, i })), [trees]);
   const conifers = useMemo(() => indexed.filter((x) => x.t.kind !== "cane"), [indexed]);
   const canes = useMemo(() => indexed.filter((x) => x.t.kind === "cane"), [indexed]);
 
+  const shapes = useMemo(
+    () => ({
+      pines: Array.from({ length: PINE_VARIANTS }, (_, v) => buildPine(v + 1, false)),
+      firs: Array.from({ length: FIR_VARIANTS }, (_, v) => buildPine(v + 11, true)),
+    }),
+    [],
+  );
+
+  const groups = useMemo(() => {
+    const pines = shapes.pines.map(() => [] as Indexed[]);
+    const firs = shapes.firs.map(() => [] as Indexed[]);
+    for (const x of conifers) {
+      if (x.t.kind === "fir") firs[variantOf(x.t, FIR_VARIANTS)].push(x);
+      else pines[variantOf(x.t, PINE_VARIANTS)].push(x);
+    }
+    return { pines, firs };
+  }, [conifers, shapes]);
+
   const assets = useMemo(() => {
-    const stripes = stripeTexture();
+    const top = Math.max(...shapes.pines.map((p) => p.top), ...shapes.firs.map((p) => p.top));
     return {
-      trunkGeo: new CylinderGeometry(0.22, 0.34, 1.8, 6),
-      coneGeo: new ConeGeometry(1, 1, 8),
-      trunkMat: new MeshStandardMaterial({ color: "#5b3d27", roughness: 1 }),
-      needleMats: [
-        new MeshStandardMaterial({ color: "#1f4d3a", roughness: 0.9, flatShading: true }),
-        new MeshStandardMaterial({ color: "#245a43", roughness: 0.9, flatShading: true }),
-        new MeshStandardMaterial({ color: "#2b674c", roughness: 0.9, flatShading: true }),
-      ],
-      snowMat: new MeshStandardMaterial({ color: "#f4f8ff", roughness: 1, flatShading: true }),
-      caneGeo: new CylinderGeometry(0.22, 0.22, 4, 10),
-      hookGeo: new TorusGeometry(0.7, 0.22, 8, 16, Math.PI),
-      caneMat: new MeshStandardMaterial({ map: stripes, roughness: 0.35 }),
+      trunkGeo: buildTrunk(top * 0.85),
+      trunkMat: surface("bark_brown_02", { tile: 1.1, color: "#9a8270", normalScale: 1.6 }),
+      needleMat: new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: DoubleSide }),
+      caneGeo: buildCandyCane(),
+      caneMat: new MeshPhysicalMaterial({
+        map: stripeTexture(),
+        roughness: 0.32,
+        clearcoat: 1,
+        clearcoatRoughness: 0.15,
+      }),
     };
-  }, []);
+  }, [shapes]);
 
   const placements = useMemo(() => {
-    const base = (t: TreeSpec) => heightAt(t.x, t.z) - 0.15;
-    const width = (t: TreeSpec) => (t.kind === "fir" ? 1.25 : 1);
+    const base = (t: TreeSpec) => heightAt(t.x, t.z) - 0.25;
     const trunk: Placement = (t, o) => {
-      o.position.set(t.x, base(t) + 0.9 * t.scale, t.z);
-      o.scale.setScalar(t.scale);
-    };
-    const layer =
-      (i: number): Placement =>
-      (t, o) => {
-        const r = (2.3 - i * 0.6) * width(t) * t.scale;
-        const h = (2.6 - i * 0.3) * t.scale;
-        o.position.set(t.x, base(t) + (1.9 + i * 1.35) * t.scale + h / 2, t.z);
-        o.rotation.y = t.rot + i;
-        o.scale.set(r, h, r);
-      };
-    const cap: Placement = (t, o) => {
-      const r = 0.85 * width(t) * t.scale;
-      const h = 1.3 * t.scale;
-      o.position.set(t.x, base(t) + (1.9 + 2 * 1.35) * t.scale + 2.3 * t.scale - h / 2 + 0.25 * t.scale, t.z);
+      o.position.set(t.x, base(t), t.z);
       o.rotation.y = t.rot;
-      o.scale.set(r, h, r);
-    };
-    const caneStalk: Placement = (t, o) => {
-      o.position.set(t.x, base(t) + 2 * t.scale, t.z);
-      o.scale.setScalar(t.scale);
-      o.rotation.y = t.rot;
-    };
-    const caneHook: Placement = (t, o) => {
-      const dx = Math.cos(t.rot) * 0.7 * t.scale;
-      const dz = -Math.sin(t.rot) * 0.7 * t.scale;
-      o.position.set(t.x + dx, base(t) + 4 * t.scale, t.z + dz);
-      o.rotation.set(0, t.rot, 0);
       o.scale.setScalar(t.scale);
     };
-    return { trunk, layers: LAYERS.map(layer), cap, caneStalk, caneHook };
+    const foliage: Placement = (t, o) => {
+      o.position.set(t.x, base(t), t.z);
+      o.rotation.set(Math.sin(t.rot * 3) * 0.03, t.rot, Math.cos(t.rot * 5) * 0.03);
+      o.scale.set(t.scale * (0.92 + Math.sin(t.rot) * 0.08), t.scale, t.scale);
+    };
+    const cane: Placement = (t, o) => {
+      o.position.set(t.x, base(t) + 0.2, t.z);
+      o.rotation.set(Math.sin(t.rot) * 0.05, t.rot, Math.cos(t.rot) * 0.05);
+      o.scale.setScalar(t.scale);
+    };
+    return { trunk, foliage, cane };
   }, []);
 
   return (
     <group>
       <Layer trees={conifers} geometry={assets.trunkGeo} material={assets.trunkMat} place={placements.trunk} />
-      {LAYERS.map((i) => (
+      {groups.pines.map((list, v) => (
         <Layer
-          key={i}
-          trees={conifers}
-          geometry={assets.coneGeo}
-          material={assets.needleMats[i]}
-          place={placements.layers[i]}
+          key={`p${v}`}
+          trees={list}
+          geometry={shapes.pines[v].foliage}
+          material={assets.needleMat}
+          place={placements.foliage}
           hideFor={runtime}
         />
       ))}
-      <Layer trees={conifers} geometry={assets.coneGeo} material={assets.snowMat} place={placements.cap} castShadow={false} hideFor={runtime} />
-      <Layer trees={canes} geometry={assets.caneGeo} material={assets.caneMat} place={placements.caneStalk} />
-      <Layer trees={canes} geometry={assets.hookGeo} material={assets.caneMat} place={placements.caneHook} hideFor={runtime} />
+      {groups.firs.map((list, v) => (
+        <Layer
+          key={`f${v}`}
+          trees={list}
+          geometry={shapes.firs[v].foliage}
+          material={assets.needleMat}
+          place={placements.foliage}
+          hideFor={runtime}
+        />
+      ))}
+      <Layer trees={canes} geometry={assets.caneGeo} material={assets.caneMat} place={placements.cane} hideFor={runtime} />
     </group>
   );
 }

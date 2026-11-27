@@ -11,7 +11,7 @@ import type { Save } from "../interface/Save";
 import type { BoardEntry, Spawn, World } from "../interface/World";
 import { gameApi, saveSlot } from "./gameApi";
 import { allQuestsDone, openingDialogue } from "./dialogue";
-import WorldCanvas from "./components/World/WorldCanvas";
+import WorldCanvas, { type Quality } from "./components/World/WorldCanvas";
 import TitleScreen from "./pages/TitleScreen";
 import PlayScreen from "./pages/PlayScreen";
 import FinaleScreen from "./pages/FinaleScreen";
@@ -46,6 +46,16 @@ export default function SantaRush() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [board, setBoard] = useState<BoardEntry[]>([]);
   const [muted, setMuted] = useState(false);
+  const [quality, setQuality] = useState<Quality>(() =>
+    localStorage.getItem("santa-rush:quality") === "low" ? "low" : "high",
+  );
+  const toggleQuality = useCallback(() => {
+    setQuality((q) => {
+      const next = q === "high" ? "low" : "high";
+      localStorage.setItem("santa-rush:quality", next);
+      return next;
+    });
+  }, []);
 
   const runtime = useRef<Runtime>(createRuntime());
   const chatIndex = useRef(new Map<string, number>());
@@ -315,6 +325,7 @@ export default function SantaRush() {
         talkingTo={dialogue?.villager_id ?? null}
         onNearestChange={setNearest}
         onPickup={pickUp}
+        quality={quality}
       />
 
       {page === "title" && (
@@ -333,6 +344,8 @@ export default function SantaRush() {
           onTalk={openDialogue}
           onChoose={choose}
           onToggleMute={toggleMute}
+          quality={quality}
+          onToggleQuality={toggleQuality}
         />
       )}
       {page === "finale" && save && (

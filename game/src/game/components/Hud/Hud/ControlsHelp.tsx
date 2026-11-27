@@ -14,9 +14,11 @@ interface Props {
   onToggle: () => void;
   muted: boolean;
   onToggleMute: () => void;
+  quality: "high" | "low";
+  onToggleQuality: () => void;
 }
 
-export default function ControlsHelp({ open, onToggle, muted, onToggleMute }: Props) {
+export default function ControlsHelp({ open, onToggle, muted, onToggleMute, quality, onToggleQuality }: Props) {
   return (
     <div className="pointer-events-auto absolute bottom-4 right-4 flex flex-col items-end gap-2">
       {open && (
@@ -38,6 +40,14 @@ export default function ControlsHelp({ open, onToggle, muted, onToggleMute }: Pr
         </section>
       )}
       <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onToggleQuality}
+          className="panel px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text"
+          title="Low turns off ambient occlusion, bloom and high-res shadows"
+        >
+          Graphics: {quality === "high" ? "High" : "Low"}
+        </button>
         <button type="button" onClick={onToggleMute} className="panel px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text">
           {muted ? "Sound off" : "Sound on"}
         </button>
