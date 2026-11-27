@@ -15,13 +15,18 @@ interface Props {
   seated?: boolean;
 }
 
-/** Where the sack hangs on Santa's back: a pivot near the shoulders, tilted so the tied neck leans over the right shoulder. */
-const SACK_POS: [number, number, number] = [0.1, 1.3, -0.6];
-const SACK_TILT: [number, number, number] = [0.22, 0, -0.28];
+/**
+ * Where the sack hangs: a pivot just inside Santa's back, tilted so the sack presses
+ * flat against him and the tied neck leans in behind his head, over the left shoulder
+ * (the hat's pompom flops to the right). It sinks a little into the coat on purpose,
+ * so there is never a gap between them.
+ */
+const SACK_POS: [number, number, number] = [-0.05, 1.22, -0.4];
+const SACK_TILT: [number, number, number] = [0.42, 0, 0.22];
 /** The sack's centre sits behind the pivot (in sack units, so it stays against the back as it grows). */
-const SACK_OFFSET: [number, number, number] = [0, 0, -0.55];
+const SACK_OFFSET: [number, number, number] = [0, 0, -0.5];
 /** Big even when nearly empty, and properly heavy when full. */
-const sackScale = (fill: number) => 0.85 + fill * 0.5;
+const sackScale = (fill: number) => 1 + fill * 0.4;
 
 /** Uses public/models/santa.glb when present, else the procedural sculpt. */
 export default function SantaModel(props: Props) {
