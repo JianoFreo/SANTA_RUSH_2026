@@ -5,6 +5,8 @@ night, roaming a snowy valley where the elves are making toys. Elves, Mrs. Claus
 a snowman and the reindeer all walk around and can be talked to. Six of them need
 something found out in the world. Each batch of toys they make goes into your
 sack, and once the sack is full Comet harnesses the sleigh for the Rush.
+<img width="1502" height="698" alt="image" src="https://github.com/user-attachments/assets/e0fce0d4-a90b-48cf-8d45-3b5a889dee12" />
+<img width="1507" height="717" alt="image" src="https://github.com/user-attachments/assets/09046023-4fbc-4d1c-9347-31b3dd8e2c86" />
 
 ## Run it
 
