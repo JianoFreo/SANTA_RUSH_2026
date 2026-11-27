@@ -20,6 +20,7 @@ import CityHouses from "./CityCanvas/CityHouses";
 import Watchtowers from "./CityCanvas/Watchtowers";
 import GiftDrops from "./CityCanvas/GiftDrops";
 import CityWalker, { type Pose } from "./CityCanvas/CityWalker";
+import RideAlong from "../World/RideAlong";
 
 interface Props {
   city: City;
@@ -35,6 +36,8 @@ interface Props {
   walk: { start: Pose; sleigh: Pose } | null;
   onNearChimney: (house: CityHouse | null) => void;
   onNearSleigh: (near: boolean) => void;
+  /** Riding in this player's sleigh (player id). */
+  riding: string | null;
   onHit: (house: CityHouse, point: { x: number; y: number; z: number }) => void;
   onMiss: () => void;
   /** A searchlight is on the sleigh. */
@@ -45,7 +48,7 @@ interface Props {
 }
 
 export default function CityCanvas(props: Props) {
-  const { city, runtime, delivered, quality, locked, sackFill, deliveries, flightStart, walk, onHit, onMiss, onSpotted, onPortalHome, onCrash, onNearChimney, onNearSleigh } =
+  const { city, runtime, delivered, quality, locked, sackFill, deliveries, flightStart, walk, onHit, onMiss, onSpotted, onPortalHome, onCrash, onNearChimney, onNearSleigh, riding } =
     props;
   const high = quality === "high";
   const index = useMemo(() => buildCityIndex(city.houses), [city.houses]);
@@ -81,7 +84,9 @@ export default function CityCanvas(props: Props) {
         <Portal open at={city.portal} />
         <RemotePlayers runtime={runtime} scene="city" />
         <GiftDrops runtime={runtime} index={index} delivered={delivered} sight={deliveries} onHit={onHit} onMiss={onMiss} />
-        {walk ? (
+        {riding ? (
+          <RideAlong runtime={runtime} hostId={riding} />
+        ) : walk ? (
           <CityWalker
             runtime={runtime}
             active={!locked}

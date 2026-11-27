@@ -76,8 +76,15 @@ export function attachRealtime(server: Server): WebSocketServer {
 
       if (!authed) return;
       if (msg.t === "pose") {
-        const ok = [msg.x, msg.y, msg.z, msg.h, msg.s].every(finite) && (msg.scene === "village" || msg.scene === "city") && (msg.mode === "walk" || msg.mode === "fly");
-        if (ok) lobby.pose(socket, { x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, scene: msg.scene, mode: msg.mode });
+        const ok =
+          [msg.x, msg.y, msg.z, msg.h, msg.s].every(finite) &&
+          (msg.scene === "village" || msg.scene === "city") &&
+          (msg.mode === "walk" || msg.mode === "fly" || msg.mode === "ride") &&
+          (msg.ride === undefined || (typeof msg.ride === "string" && msg.ride.length <= 64));
+        if (ok) {
+          const ride = msg.mode === "ride" && msg.ride ? msg.ride : undefined;
+          lobby.pose(socket, { x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, scene: msg.scene, mode: msg.mode, ...(ride ? { ride } : {}) });
+        }
       } else if (msg.t === "leave") {
         lobby.leaveBySocket(socket);
         socket.close(1000, "left");

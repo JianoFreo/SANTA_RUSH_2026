@@ -112,6 +112,7 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
     const p = rt.player;
     const k = keys.current;
     const v = vel.current;
+    if (rt.mode === "ride") return; // a passenger in someone's sleigh: RideAlong owns the pose
 
     // -------------------------------------------------------------- input
     let ix = 0;

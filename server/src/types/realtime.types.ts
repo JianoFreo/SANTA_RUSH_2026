@@ -2,7 +2,8 @@
 // game/src/interface/Realtime.ts; keep the two in sync.
 
 export type Scene = "village" | "city";
-export type Mode = "walk" | "fly";
+/** walk, fly a sleigh, or ride in someone else's sleigh. */
+export type Mode = "walk" | "fly" | "ride";
 
 /** One player's pose as broadcast to everyone (compact keys: sent ~10x a second). */
 export interface PlayerPose {
@@ -17,11 +18,13 @@ export interface PlayerPose {
   s: number;
   scene: Scene;
   mode: Mode;
+  /** mode "ride": whose sleigh (player id). */
+  ride?: string;
 }
 
 export type ClientMessage =
   | { t: "hello"; token: string }
-  | { t: "pose"; x: number; y: number; z: number; h: number; s: number; scene: Scene; mode: Mode }
+  | { t: "pose"; x: number; y: number; z: number; h: number; s: number; scene: Scene; mode: Mode; ride?: string }
   | { t: "leave" };
 
 export type ServerMessage =

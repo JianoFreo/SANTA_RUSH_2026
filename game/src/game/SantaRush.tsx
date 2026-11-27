@@ -54,8 +54,13 @@ function createRuntime(): Runtime {
     mode: "walk",
     remotes: new Map(),
     serverOffset: 0,
+    selfId: "",
+    riding: null,
   };
 }
+
+/** How close (m) you must be to another player's sleigh to hop on. */
+const HOP_ON_RADIUS = 5.5;
 
 const KICK_REASONS: Record<string, string> = {
   idle: "You were idle for a while, so your spot went to the next Santa in line.",
@@ -94,6 +99,13 @@ export default function SantaRush() {
   const [cityWalk, setCityWalk] = useState<{ start: Pose; sleigh: Pose } | null>(null);
   const [nearChimney, setNearChimney] = useState<CityHouse | null>(null);
   const [nearCitySleigh, setNearCitySleigh] = useState(false);
+  /** Riding in another player's sleigh. */
+  const [riding, setRiding] = useState<{ id: string; name: string } | null>(null);
+  const ridingRef = useRef(riding);
+  ridingRef.current = riding;
+  /** Another player's sleigh close enough to hop on. */
+  const [nearRide, setNearRide] = useState<{ id: string; name: string } | null>(null);
+  const hostLostAt = useRef(0);
   const [run, setRun] = useState<CityRun | null>(null);
   const [bustFlash, setBustFlash] = useState(0);
   const [summary, setSummary] = useState<{ run: CityRun; returned: number } | null>(null);
@@ -209,6 +221,7 @@ export default function SantaRush() {
       switch (msg.t) {
         case "welcome":
           meId.current = msg.you.player_id;
+          rt.selfId = msg.you.player_id;
           rt.serverOffset = msg.server_time - Date.now() / 1000;
           setAuthBusy(false);
           if (msg.status === "playing") void enterWorld();
@@ -232,7 +245,13 @@ export default function SantaRush() {
             seen.add(p.id);
             const pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s };
             const existing = rt.remotes.get(p.id);
+            // someone hopped on (or off) our sleigh
+            const wasRiding = existing?.ride === meId.current;
+            const nowRiding = p.mode === "ride" && p.ride === meId.current;
+            if (nowRiding && !wasRiding) toast(`${p.name} hopped on your sleigh!`, "success");
+            if (wasRiding && !nowRiding && existing) toast(`${p.name} hopped off.`);
             if (existing) {
+              existing.ride = p.mode === "ride" ? p.ride : undefined;
               if (existing.scene !== p.scene) existing.current = { ...pose };
               existing.target = pose;
               existing.scene = p.scene;
@@ -240,7 +259,7 @@ export default function SantaRush() {
               existing.name = p.name;
               existing.seen = Date.now();
             } else {
-              rt.remotes.set(p.id, { id: p.id, name: p.name, scene: p.scene, mode: p.mode, target: pose, current: { ...pose }, seen: Date.now() });
+              rt.remotes.set(p.id, { id: p.id, name: p.name, scene: p.scene, mode: p.mode, ride: p.ride, target: pose, current: { ...pose }, seen: Date.now() });
             }
           }
           for (const id of [...rt.remotes.keys()]) if (!seen.has(id)) rt.remotes.delete(id);
@@ -343,6 +362,7 @@ export default function SantaRush() {
         s: +p.speed.toFixed(2),
         scene: page === "city" ? "city" : "village",
         mode: rt.mode,
+        ...(rt.mode === "ride" && rt.riding ? { ride: rt.riding } : {}),
       });
     }, POSE_MS);
     return () => clearInterval(id);
@@ -353,6 +373,7 @@ export default function SantaRush() {
     if (page !== "play" || flightStart) return;
     let last = "";
     const timer = setInterval(() => {
+      if (runtime.current.riding) return; // the position belongs to someone else's sleigh
       const p = runtime.current.player;
       const position = { x: +p.x.toFixed(2), z: +p.z.toFixed(2), heading: +p.heading.toFixed(3) };
       const key = JSON.stringify(position);
@@ -582,6 +603,14 @@ export default function SantaRush() {
   const cityAction = useCallback(() => {
     const rt = runtime.current;
     const r = runRef.current;
+    if (ridingRef.current) {
+      hopOffRef.current();
+      return;
+    }
+    if (cityWalk && nearRide && !nearChimney) {
+      hopOnRef.current(nearRide);
+      return;
+    }
     if (cityWalk) {
       if (nearChimney && r) {
         if (!canDropNow()) return;
@@ -622,7 +651,118 @@ export default function SantaRush() {
     const { vx, vy, vz } = sleighVelocity(rt);
     rt.drops.push({ id: lastDrop.current, x: f.x, y: f.y - 1, z: f.z, vx, vy, vz });
     sfx.talk();
-  }, [cityWalk, nearChimney, nearCitySleigh, canDropNow, toast]);
+  }, [cityWalk, nearChimney, nearCitySleigh, nearRide, canDropNow, toast]);
+
+  // ----------------------------------------------------------- riding along
+  /** Climb into the back of another player's sleigh. */
+  const hopOn = useCallback(
+    (host: { id: string; name: string }) => {
+      const rt = runtime.current;
+      rt.riding = host.id;
+      rt.mode = "ride";
+      hostLostAt.current = 0;
+      setRiding(host);
+      setNearRide(null);
+      sfx.quest();
+      toast(`You hopped on ${host.name}'s sleigh! Press E to hop off once it has landed.`, "success");
+    },
+    [toast],
+  );
+
+  /** Climb out beside the host's sleigh. Only once it has stopped, unless forced. */
+  const hopOff = useCallback(
+    (force = false) => {
+      const ride = ridingRef.current;
+      if (!ride) return;
+      const rt = runtime.current;
+      const host = rt.remotes.get(ride.id);
+      if (!force && host && host.mode === "fly" && host.target.s > 3) {
+        if (Date.now() - lastHint.current > 2500) {
+          lastHint.current = Date.now();
+          toast(`Hold on! Wait for ${ride.name} to land and stop.`);
+        }
+        return;
+      }
+      const at = host ? host.current : { x: rt.player.x, y: rt.player.y, z: rt.player.z, h: rt.player.heading };
+      const side = { x: Math.cos(at.h) * 3, z: -Math.sin(at.h) * 3 };
+      rt.riding = null;
+      rt.mode = "walk";
+      setRiding(null);
+      if (rt.scene === "city" && world) {
+        const rw = world.city.runway;
+        setCityWalk((prev) => ({
+          start: { x: at.x + side.x, y: at.y, z: at.z + side.z, heading: at.h },
+          // our own sleigh stays where we left it; if we came as a passenger, it's on the runway
+          sleigh: prev?.sleigh ?? { x: rw.x1 + 12, y: 0, z: rw.z, heading: Math.PI / 2 },
+        }));
+      } else {
+        placePlayer(at.x + side.x, at.z + side.z, at.h);
+      }
+      toast(force ? `${ride.name} is gone, so you hopped off.` : `You hopped off ${ride.name}'s sleigh.`);
+    },
+    [placePlayer, toast, world],
+  );
+  const hopOnRef = useRef(hopOn);
+  hopOnRef.current = hopOn;
+  const hopOffRef = useRef(() => hopOff());
+  hopOffRef.current = () => hopOff();
+
+  // standing by someone else's sleigh?
+  useEffect(() => {
+    const walking = (page === "play" && !flightStart && !dialogue) || (page === "city" && !!cityWalk);
+    if (!walking || riding) {
+      setNearRide(null);
+      return;
+    }
+    const id = setInterval(() => {
+      const rt = runtime.current;
+      const p = rt.player;
+      let best: { id: string; name: string } | null = null;
+      let bestD = HOP_ON_RADIUS;
+      for (const r of rt.remotes.values()) {
+        if (r.mode !== "fly" || r.scene !== rt.scene) continue;
+        const d = Math.hypot(r.current.x - p.x, r.current.z - p.z);
+        if (d < bestD && Math.abs(r.current.y - p.y) < 3.5) {
+          best = { id: r.id, name: r.name };
+          bestD = d;
+        }
+      }
+      setNearRide((prev) => (prev?.id === best?.id ? prev : best));
+    }, 250);
+    return () => clearInterval(id);
+  }, [page, flightStart, dialogue, cityWalk, riding]);
+
+  // follow the host: through portals, and off the sleigh if they leave the game
+  useEffect(() => {
+    if (!riding) return;
+    const id = setInterval(() => {
+      const rt = runtime.current;
+      const host = rt.remotes.get(riding.id);
+      if (!host || host.mode !== "fly") {
+        // they climbed out, or vanished: give it a moment (network), then hop off
+        if (!hostLostAt.current) hostLostAt.current = Date.now();
+        if (Date.now() - hostLostAt.current > (host ? 600 : 3000)) hopOff(true);
+        return;
+      }
+      hostLostAt.current = 0;
+      if (host.scene !== rt.scene) {
+        if (host.scene === "city" && world) {
+          rt.scene = "city";
+          setFlightStart(null);
+          setCityWalk(null);
+          setCityStart({ ...world.city.spawn, heading: Math.PI, speed: 0, throttle: 0, onGround: false });
+          setPage("city");
+          toast(`Through the portal with ${riding.name}!`);
+        } else if (host.scene === "village") {
+          rt.scene = "village";
+          setCityWalk(null);
+          setPage("play");
+          toast(`Back to the village with ${riding.name}.`);
+        }
+      }
+    }, 200);
+    return () => clearInterval(id);
+  }, [riding, world, hopOff, setPage, toast]);
 
   const onGiftHit = useCallback(
     async (house: CityHouse, point: { x: number; y: number; z: number }) => {
@@ -768,13 +908,15 @@ export default function SantaRush() {
         return;
       }
       if (e.code === "KeyE" || e.code === "Enter") {
-        if (nearSleigh) void boardSleigh();
+        if (ridingRef.current) hopOffRef.current();
+        else if (nearRide) hopOnRef.current(nearRide);
+        else if (nearSleigh) void boardSleigh();
         else if (nearest) openDialogue(nearest);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [page, flightStart, dialogue, nearest, nearSleigh, choose, openDialogue, toggleMute, cityAction, boardSleigh, land]);
+  }, [page, flightStart, dialogue, nearest, nearSleigh, nearRide, choose, openDialogue, toggleMute, cityAction, boardSleigh, land]);
 
   // walking away ends the conversation
   useEffect(() => {
@@ -824,6 +966,7 @@ export default function SantaRush() {
             deliveries={!!run}
             flightStart={cityStart}
             walk={cityWalk}
+            riding={riding?.id ?? null}
             onNearChimney={setNearChimney}
             onNearSleigh={setNearCitySleigh}
             onHit={(h, pt) => void onGiftHit(h, pt)}
@@ -860,6 +1003,7 @@ export default function SantaRush() {
           flightStart={flightStart ?? undefined}
           onPortal={onPortal}
           onCrash={onCrash}
+          riding={riding?.id ?? null}
         />
       )}
 
@@ -914,10 +1058,31 @@ export default function SantaRush() {
       {isPhone && !dialogue && ((page === "play" && save) || page === "city") && (
         <TouchControls
           runtime={runtime}
-          mode={(page === "city" && !cityWalk) || (page === "play" && flightStart) ? "fly" : "walk"}
-          canDrop={page === "city" && !cityWalk && !!run}
-          canLand={(page === "play" && !!flightStart) || (page === "city" && !cityWalk)}
+          mode={!riding && ((page === "city" && !cityWalk) || (page === "play" && flightStart)) ? "fly" : "walk"}
+          canDrop={!riding && page === "city" && !cityWalk && !!run}
+          canLand={!riding && ((page === "play" && !!flightStart) || (page === "city" && !cityWalk))}
         />
+      )}
+      {/* riding along / hop-on prompt */}
+      {(page === "play" || page === "city") && (riding || nearRide) && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-44 z-20 flex justify-center">
+          <button
+            type="button"
+            onClick={() => (riding ? hopOffRef.current() : nearRide && hopOnRef.current(nearRide))}
+            className="panel pointer-events-auto flex items-center gap-3 border-accent/70 px-4 py-2 text-sm"
+          >
+            <span className="keycap">E</span>
+            {riding ? (
+              <span>
+                Riding with <span className="font-bold">{riding.name}</span> · hop off once landed
+              </span>
+            ) : (
+              <span>
+                Hop on <span className="font-bold">{nearRide?.name}</span>'s sleigh
+              </span>
+            )}
+          </button>
+        </div>
       )}
       {aiming && !mouseLocked && aimHint !== "hidden" && (
         <div

@@ -41,7 +41,11 @@ export interface Runtime {
   drops: GiftDrop[];
   /** Where this client is and how it moves, sent to everyone ~10x a second. */
   scene: "village" | "city";
-  mode: "walk" | "fly";
+  mode: "walk" | "fly" | "ride";
+  /** This client's player id (from the server's welcome). */
+  selfId: string;
+  /** Whose sleigh we're riding in, if any (player id). */
+  riding: string | null;
   /** Other players, smoothed toward their latest broadcast pose. */
   remotes: Map<string, RemotePlayer>;
   /** serverTime ~= Date.now()/1000 + serverOffset (shared lit windows and searchlights). */
@@ -52,7 +56,9 @@ export interface RemotePlayer {
   id: string;
   name: string;
   scene: "village" | "city";
-  mode: "walk" | "fly";
+  mode: "walk" | "fly" | "ride";
+  /** mode "ride": whose sleigh. */
+  ride?: string;
   /** Latest pose from the server. */
   target: { x: number; y: number; z: number; h: number; s: number };
   /** What we draw (eases toward target). */

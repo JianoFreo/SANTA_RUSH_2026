@@ -4,10 +4,12 @@ import { heightAt, smoothstep, TERRAIN } from "../../../../utils/terrain";
 import { pathDistance, PLAZA_RADIUS } from "../../../../utils/paths";
 import { fbm } from "../../../../utils/noise";
 import { surface } from "../surfaces";
+import { withPavements } from "./Pavements";
+import type { Landmark } from "../../../../interface/World";
 
 const CELL = 1.35;
 
-export default function Terrain() {
+export default function Terrain({ landmarks }: { landmarks: Landmark[] }) {
   const geometry = useMemo(() => {
     const w = TERRAIN.maxX - TERRAIN.minX;
     const d = TERRAIN.maxZ - TERRAIN.minZ;
@@ -71,7 +73,8 @@ export default function Terrain() {
   }, []);
 
   const snowMat = useMemo(
-    () => surface("snow_02", { tile: 2.5, reliefOnly: true, vertexColors: true, normalScale: 0.9 }),
+    // its own copy (the cached one is shared), with the paved walkways painted in
+    () => withPavements(surface("snow_02", { tile: 2.5, reliefOnly: true, vertexColors: true, normalScale: 0.9 }).clone(), landmarks),
     [],
   );
   const stoneMat = useMemo(() => surface("cobblestone_floor_01", { tile: 2.2, color: "#b8b4ae" }), []);

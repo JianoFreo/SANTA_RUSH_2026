@@ -1,5 +1,6 @@
 // Other Santas in the same scene. Poses arrive ~10x a second; each avatar eases
-// toward its latest pose so movement looks continuous, not steppy.
+// toward its latest pose so movement looks continuous, not steppy. A player riding
+// along in someone's sleigh is drawn sitting in its back seat.
 import { useRef, useState, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
@@ -8,6 +9,7 @@ import SantaModel from "../Characters/SantaModel";
 import { useMotion } from "../Characters/motion";
 import { FlyingSleigh } from "./WorldCanvas/Landmarks/Sleigh";
 import NameTag from "./WorldCanvas/Villagers/NameTag";
+import { BACK_SEAT } from "./RideAlong";
 
 function angleLerp(a: number, b: number, t: number) {
   let d = b - a;
@@ -19,11 +21,13 @@ function angleLerp(a: number, b: number, t: number) {
 function RemoteAvatar({ id, runtime }: { id: string; runtime: RefObject<Runtime> }) {
   const group = useRef<Group>(null);
   const motion = useMotion();
-  const [mode, setMode] = useState<"walk" | "fly">("walk");
+  const [mode, setMode] = useState<"walk" | "fly" | "ride">("walk");
   const [name, setName] = useState("");
+  const [hostName, setHostName] = useState("");
 
   useFrame((_, delta) => {
-    const r = runtime.current.remotes.get(id);
+    const rt = runtime.current;
+    const r = rt.remotes.get(id);
     if (!r || !group.current) return;
     const k = 1 - Math.exp(-Math.min(delta, 0.1) * 10);
     const c = r.current;
@@ -33,17 +37,38 @@ function RemoteAvatar({ id, runtime }: { id: string; runtime: RefObject<Runtime>
     c.z += (t.z - c.z) * k;
     c.h = angleLerp(c.h, t.h, k);
     c.s += (t.s - c.s) * k;
-    group.current.position.set(c.x, c.y, c.z);
-    group.current.rotation.y = c.h;
-    motion.current.speed = c.s;
+
+    // riding: sit in the back of the host's sleigh (another player's, or ours)
+    let at = c;
+    if (r.mode === "ride" && r.ride) {
+      const host = r.ride === rt.selfId ? (rt.mode === "fly" ? { x: rt.flight.x, y: rt.flight.y, z: rt.flight.z, h: rt.flight.heading } : null) : rt.remotes.get(r.ride)?.current;
+      if (host) {
+        at = {
+          x: host.x + Math.sin(host.h) * BACK_SEAT.z,
+          y: host.y + BACK_SEAT.y,
+          z: host.z + Math.cos(host.h) * BACK_SEAT.z,
+          h: host.h,
+          s: 0,
+        };
+      }
+      const hn = r.ride === rt.selfId ? "you" : (rt.remotes.get(r.ride)?.name ?? "");
+      if (hn !== hostName) setHostName(hn);
+    }
+    group.current.position.set(at.x, at.y, at.z);
+    group.current.rotation.y = at.h;
+    motion.current.speed = r.mode === "ride" ? 0 : c.s;
     if (r.mode !== mode) setMode(r.mode);
     if (r.name !== name) setName(r.name);
   });
 
   return (
     <group ref={group}>
-      {mode === "walk" ? <SantaModel motion={motion} sackFill={0.4} /> : <FlyingSleigh />}
-      <NameTag name={name} title={mode === "fly" ? "in the sleigh" : "Santa"} height={mode === "fly" ? 4.2 : 3.1} />
+      {mode === "walk" ? <SantaModel motion={motion} sackFill={0.4} /> : mode === "ride" ? <SantaModel motion={motion} sackFill={0} seated /> : <FlyingSleigh />}
+      <NameTag
+        name={name}
+        title={mode === "fly" ? "in the sleigh" : mode === "ride" ? `riding with ${hostName || "a friend"}` : "Santa"}
+        height={mode === "fly" ? 4.2 : mode === "ride" ? 2.4 : 3.1}
+      />
     </group>
   );
 }

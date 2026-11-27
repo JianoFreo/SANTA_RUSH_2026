@@ -9,7 +9,7 @@ export interface Runway {
 }
 
 /** Long enough to roll, lift off, and still have room to turn before the portal. */
-export const VILLAGE_RUNWAY: Runway = { x1: 64, x2: 400, z: -4, width: 16 };
+export const VILLAGE_RUNWAY: Runway = { x1: 64, x2: 333, z: -4, width: 16 };
 
 /** Distance from (x, z) to the runway rectangle (0 inside). */
 export function runwayDistance(r: Runway, x: number, z: number): number {

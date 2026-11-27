@@ -127,7 +127,7 @@ class Lobby {
   }
 
   // ------------------------------------------------------------------ poses
-  pose(socket: WebSocket, p: { x: number; y: number; z: number; h: number; s: number; scene: Scene; mode: Mode }): void {
+  pose(socket: WebSocket, p: { x: number; y: number; z: number; h: number; s: number; scene: Scene; mode: Mode; ride?: string }): void {
     for (const s of this.sessions.values()) {
       if (s.socket !== socket || s.status !== "playing") continue;
       const prev = s.pose;

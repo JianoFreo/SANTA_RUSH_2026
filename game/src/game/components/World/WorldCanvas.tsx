@@ -10,7 +10,6 @@ import Environment from "./WorldCanvas/Environment";
 import Terrain from "./WorldCanvas/Terrain";
 import Forest from "./WorldCanvas/Forest";
 import Lamps from "./WorldCanvas/Lamps";
-import Pavements from "./WorldCanvas/Pavements";
 import Landmarks from "./WorldCanvas/Landmarks";
 import Collectibles from "./WorldCanvas/Collectibles";
 import Villagers from "./WorldCanvas/Villagers";
@@ -26,6 +25,7 @@ import RemotePlayers from "./RemotePlayers";
 import { heightAt } from "../../../utils/terrain";
 import { VILLAGE_RUNWAY } from "../../../utils/runway";
 import RunwayStrip from "./RunwayStrip";
+import RideAlong from "./RideAlong";
 
 /** attract: title camera; play: walking; fly: in the sleigh, heading for the portal. */
 export type WorldMode = "attract" | "play" | "fly";
@@ -46,9 +46,11 @@ interface Props {
   /** The sleigh flew through the portal. */
   onPortal?: () => void;
   onCrash?: () => void;
+  /** Riding in this player's sleigh (player id): the passenger view replaces Santa. */
+  riding?: string | null;
 }
 
-export default function WorldCanvas({ world, save, runtime, mode, locked, talkingTo, onNearestChange, onPickup, quality, flightStart, onPortal, onCrash }: Props) {
+export default function WorldCanvas({ world, save, runtime, mode, locked, talkingTo, onNearestChange, onPickup, quality, flightStart, onPortal, onCrash, riding = null }: Props) {
   const trees = useMemo(() => generateForest(world), [world]);
   const rocks = useMemo(() => generateRocks(world, trees), [world, trees]);
   const high = quality === "high";
@@ -106,8 +108,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
     >
       <Suspense fallback={null}>
         <Environment runtime={runtime} high={high} deepSky />
-        <Terrain />
-        <Pavements />
+        <Terrain landmarks={world.landmarks} />
         <Forest trees={trees} runtime={runtime} />
         <Rocks rocks={rocks} />
         <SnowDrifts world={world} />
@@ -120,8 +121,8 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
           save={save}
           runtime={runtime}
           grid={grid}
-          active={mode === "play"}
-          visible={mode !== "fly"}
+          active={mode === "play" && !riding}
+          visible={mode !== "fly" && !riding}
           locked={locked}
           sackFill={sackFill}
           onNearestChange={onNearestChange}
@@ -129,6 +130,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
         />
         <Snowfall count={1300} />
         <RemotePlayers runtime={runtime} scene="village" />
+        {riding && mode === "play" && <RideAlong runtime={runtime} hostId={riding} />}
         <RunwayStrip runway={VILLAGE_RUNWAY} />
         <Portal open={mode === "fly"} />
         {mode === "fly" && flightStart && (

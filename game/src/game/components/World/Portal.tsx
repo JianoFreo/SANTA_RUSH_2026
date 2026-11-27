@@ -17,7 +17,7 @@ import {
 } from "three";
 
 /** The village portal: in the sky beyond the far (east) end of the runway, facing it. */
-export const PORTAL = { x: 520, y: 70, z: -4, radius: 13, facing: Math.PI / 2 };
+export const PORTAL = { x: 430, y: 70, z: -4, radius: 13, facing: Math.PI / 2 };
 
 const COLOR_A = "#5de0ff";
 const COLOR_B = "#b07bff";
