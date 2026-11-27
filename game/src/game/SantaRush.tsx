@@ -294,6 +294,11 @@ export default function SantaRush() {
 
   useEffect(() => () => conn.current?.close(), []);
 
+  // dev builds only: lets automated browser tests steer the sleigh
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as unknown as { __santa: Runtime }).__santa = runtime.current;
+  }, []);
+
   // ------------------------------------------------------- broadcast my pose
   useEffect(() => {
     if (page !== "play" && page !== "city") return;
