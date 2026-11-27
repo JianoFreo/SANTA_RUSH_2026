@@ -1,16 +1,19 @@
 import { useMemo } from "react";
 import { BufferAttribute, CircleGeometry, Color, PlaneGeometry } from "three";
-import { heightAt, smoothstep, WORLD_SIZE } from "../../../../utils/terrain";
+import { heightAt, smoothstep, TERRAIN } from "../../../../utils/terrain";
 import { pathDistance, PLAZA_RADIUS } from "../../../../utils/paths";
 import { fbm } from "../../../../utils/noise";
 import { surface } from "../surfaces";
 
-const SEGMENTS = 300;
+const CELL = 1.35;
 
 export default function Terrain() {
   const geometry = useMemo(() => {
-    const geo = new PlaneGeometry(WORLD_SIZE, WORLD_SIZE, SEGMENTS, SEGMENTS);
+    const w = TERRAIN.maxX - TERRAIN.minX;
+    const d = TERRAIN.maxZ - TERRAIN.minZ;
+    const geo = new PlaneGeometry(w, d, Math.round(w / CELL), Math.round(d / CELL));
     geo.rotateX(-Math.PI / 2);
+    geo.translate((TERRAIN.minX + TERRAIN.maxX) / 2, 0, (TERRAIN.minZ + TERRAIN.maxZ) / 2);
     const pos = geo.attributes.position as BufferAttribute;
     const uv = geo.attributes.uv as BufferAttribute;
     for (let i = 0; i < pos.count; i++) {

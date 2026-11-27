@@ -73,7 +73,7 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
           <div className="flex flex-col items-center gap-2">
             <FlightGauge runtime={runtime} />
             <div className="panel px-4 py-1.5 text-center text-xs text-text-muted">
-              {delivering ? "Fly into the portal above the village to deliver" : "Free flight: anywhere you like, or the portal to the city"}
+              {delivering ? "Fly to the portal past the far end of the runway to deliver" : "Free flight: anywhere you like, or the portal to the city"}
               {" · "}
               {isPhone ? "joystick banks and pitches · Faster / Slower · Get out once stopped" : "A/D or mouse bank · W/S throttle · Space/Shift pitch · land, stop, E to get out"}
             </div>

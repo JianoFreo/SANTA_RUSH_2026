@@ -72,6 +72,16 @@ export function generateForest(world: World, target = 1150): TreeSpec[] {
       scale: kind === "cane" ? 0.8 + rand() * 0.5 : 0.8 + rand() * 0.9,
     });
   }
+
+  // the long eastern airfield valley: scattered pines, thicker toward the mountains
+  for (let attempt = 0; attempt < 2600; attempt++) {
+    const x = 175 + rand() * 450;
+    const z = (rand() * 2 - 1) * 185;
+    const edge = Math.abs(z) / 185;
+    if (rand() > 0.12 + edge * edge * 0.55) continue;
+    if (runwayDistance(VILLAGE_RUNWAY, x, z) < 30) continue;
+    trees.push({ x, z, kind: rand() < 0.6 ? "pine" : "fir", rot: rand() * Math.PI * 2, scale: 0.9 + rand() * 1.0 });
+  }
   return trees;
 }
 

@@ -4,8 +4,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { Runtime } from "../../../interface/Game";
 
-const TAKEOFF = 16;
-const STALL = 12;
+import { STALL_SPEED as STALL, TAKEOFF_SPEED as TAKEOFF } from "../World/SleighFlight";
 
 export default function FlightGauge({ runtime, floorAt }: { runtime: RefObject<Runtime>; floorAt?: (x: number, z: number) => number }) {
   const [s, setS] = useState(() => ({ ...runtime.current.flight }));

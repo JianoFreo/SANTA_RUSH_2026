@@ -1,17 +1,21 @@
 // Flying the sleigh like a plane (arcade).
 //   W / S          throttle up / down (on the ground S also brakes)
-//   A / D, mouse X bank -> turn (on the ground: steer)
-//   Space / Shift, mouse Y  pull up / push down
-// Take off: throttle up along a runway, pull up once fast enough.
-// Land: touch down gently (shallow, wings level, slow sink); a hard hit is a crash.
+//   A / D          bank -> turn (on the ground: steer)
+//   Space / Shift  pull up / push down
+//   Mouse (once Ctrl captures it) moves an aim point; the sleigh banks and
+//   pitches toward it by itself, like a mouse-aim flight game. Keys override it.
+// Take off: throttle up along a runway, pull up once fast enough (it also lifts
+// off by itself a little faster). Land: touch down gently; a hard hit is a crash.
 // Too slow in the air and the sleigh stalls: the nose drops and it sinks.
 import { useEffect, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Vector3, type Group } from "three";
+import { Vector3, type Group, type Mesh } from "three";
 import type { FlightStart, Runtime } from "../../../interface/Game";
 import { useKeyboard } from "../../../hooks/useKeyboard";
 import { takeLook } from "../../../lib/input";
 import { FlyingSleigh } from "./WorldCanvas/Landmarks/Sleigh";
+
+type Box = { minX: number; maxX: number; minZ: number; maxZ: number };
 
 interface Props {
   runtime: RefObject<Runtime>;
@@ -21,7 +25,8 @@ interface Props {
   /** Highest solid surface under (x, z): ground, roofs... */
   floorAt: (x: number, z: number) => number;
   ceiling: number;
-  bounds: number;
+  /** Half-size of a square around the origin, or an explicit box. */
+  bounds: number | Box;
   sackFill: number;
   /** Every frame, with the current position (portal checks, gift sight...). */
   onFrame?: (p: { x: number; y: number; z: number }) => void;
@@ -29,22 +34,26 @@ interface Props {
   onCrash?: () => void;
 }
 
-const MAX_SPEED = 34;
-const TAKEOFF_SPEED = 16;
-const STALL_SPEED = 12;
+export const MAX_SPEED = 38;
+export const TAKEOFF_SPEED = 13;
+export const STALL_SPEED = 9;
 const GRAVITY = 9.8;
+/** Radians of aim per pixel of mouse movement. */
+const AIM_SENSITIVITY = 0.0028;
 
-function clamp(v: number, lo: number, hi: number) {
-  return Math.max(lo, Math.min(hi, v));
-}
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export default function SleighFlight({ runtime, active, start, floorAt, ceiling, bounds, sackFill, onFrame, onCrash }: Props) {
   const group = useRef<Group>(null);
   const body = useRef<Group>(null);
+  const reticle = useRef<Mesh>(null);
   const keys = useKeyboard();
   const camPos = useRef(new Vector3());
   const camLook = useRef(new Vector3());
   const crashed = useRef(false);
+  /** Where the mouse points: a direction the sleigh steers toward. */
+  const aim = useRef({ yaw: start.heading, pitch: 0 });
 
   // (re)start whenever a new flight begins (take-off, portal exit, crash respawn)
   useEffect(() => {
@@ -63,6 +72,7 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
     };
     rt.mode = "fly";
     crashed.current = false;
+    aim.current = { yaw: start.heading, pitch: start.onGround ? 0 : 0.05 };
     camPos.current.set(start.x - Math.sin(start.heading) * 18, start.y + 7, start.z - Math.cos(start.heading) * 18);
     camLook.current.set(start.x, start.y, start.z);
     return () => {
@@ -76,25 +86,41 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
     const f = rt.flight;
     const k = keys.current;
     const look = takeLook();
+    const am = aim.current;
 
+    // ------------------------------------------------------------------ input
     let bankIn = 0;
     let pitchIn = 0;
+    let keyBank = false;
+    let keyPitch = false;
     if (active && !crashed.current) {
-      if (k.has("KeyW") || k.has("ArrowUp")) f.throttle = Math.min(1, f.throttle + 0.7 * dt);
+      if (k.has("KeyW") || k.has("ArrowUp")) f.throttle = Math.min(1, f.throttle + 0.8 * dt);
       if (k.has("KeyS") || k.has("ArrowDown")) f.throttle = Math.max(0, f.throttle - 0.9 * dt);
       if (k.has("KeyA") || k.has("ArrowLeft")) bankIn += 1;
       if (k.has("KeyD") || k.has("ArrowRight")) bankIn -= 1;
       if (k.has("Space")) pitchIn += 1;
       if (k.has("ShiftLeft") || k.has("ShiftRight") || k.has("KeyC")) pitchIn -= 1;
-      bankIn = clamp(bankIn - look.dx * 0.04, -1, 1);
-      pitchIn = clamp(pitchIn - look.dy * 0.04, -1, 1);
+      keyBank = bankIn !== 0;
+      keyPitch = pitchIn !== 0;
+      // mouse aim: move the aim point, the autopilot below flies toward it
+      am.yaw -= look.dx * AIM_SENSITIVITY;
+      am.pitch = clamp(am.pitch - look.dy * AIM_SENSITIVITY, -0.6, 0.75);
     }
+    // keys win: while you fly with keys the aim point just follows the sleigh
+    if (keyBank) am.yaw = f.heading + f.roll * 0.6;
+    if (keyPitch) am.pitch = f.pitch;
+    // the aim never swings behind the sleigh
+    am.yaw = f.heading + clamp(wrap(am.yaw - f.heading), -1.4, 1.4);
+    const aimOff = wrap(am.yaw - f.heading);
+    if (!keyBank) bankIn = clamp(aimOff * 2.2, -1, 1);
+    if (!keyPitch && !f.onGround) pitchIn = clamp((am.pitch - f.pitch) * 3, -1, 1);
+    if (!keyPitch && f.onGround && am.pitch > 0.1) pitchIn = 1;
 
     if (f.onGround) {
       // ---------------------------------------------------------- rolling
       const target = f.throttle * MAX_SPEED;
-      f.speed += (target - f.speed) * 0.7 * dt;
-      f.speed -= 1.5 * dt; // rolling friction
+      f.speed += (target - f.speed) * 0.45 * dt;
+      f.speed -= 1.2 * dt; // rolling friction
       if (active && (k.has("KeyS") || k.has("ArrowDown")) && f.throttle === 0) f.speed -= 14 * dt; // brakes
       f.speed = Math.max(0, f.speed);
       f.heading += bankIn * 0.9 * dt * Math.min(1, f.speed / 5);
@@ -104,23 +130,29 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
       f.z += Math.cos(f.heading) * f.speed * dt;
       f.y = floorAt(f.x, f.z);
       f.vy = 0;
-      if (f.speed >= TAKEOFF_SPEED && pitchIn > 0.2) {
+      // lift off: pull up past take-off speed, or it rotates by itself a bit faster
+      if ((f.speed >= TAKEOFF_SPEED && pitchIn > 0.2) || f.speed >= TAKEOFF_SPEED + 7) {
         f.onGround = false;
-        f.pitch = 0.18;
+        f.pitch = Math.max(0.25, am.pitch);
+        am.pitch = Math.max(am.pitch, 0.25);
+        f.y += 0.6;
       }
     } else {
       // ----------------------------------------------------------- flying
-      f.roll += (bankIn * 0.75 - f.roll) * Math.min(1, dt * 2.5);
-      f.pitch = clamp((f.pitch + pitchIn * 1.0 * dt) * (1 - 0.12 * dt), -0.8, 0.8);
-      f.heading += f.roll * 1.25 * dt * (0.5 + 0.5 * Math.min(1, f.speed / MAX_SPEED));
+      f.roll += (bankIn * 0.8 - f.roll) * Math.min(1, dt * 3);
+      f.pitch = clamp(f.pitch + pitchIn * 1.5 * dt, -0.8, 0.85);
+      f.heading += f.roll * 1.4 * dt * (0.55 + 0.45 * Math.min(1, f.speed / MAX_SPEED));
 
       const target = f.throttle * MAX_SPEED;
-      f.speed += (target - f.speed) * 0.35 * dt - Math.sin(f.pitch) * GRAVITY * 0.6 * dt;
+      f.speed += (target - f.speed) * 0.45 * dt - Math.sin(f.pitch) * GRAVITY * 0.25 * dt;
       f.speed = clamp(f.speed, 0, MAX_SPEED * 1.3);
 
       // lift fades below stall speed: the nose drops and the sleigh sinks
       const lift = Math.min(1, f.speed / STALL_SPEED);
-      if (lift < 1) f.pitch -= (1 - lift) * 0.9 * dt;
+      if (lift < 1) {
+        f.pitch -= (1 - lift) * 0.9 * dt;
+        am.pitch = Math.min(am.pitch, f.pitch);
+      }
       f.vy = Math.sin(f.pitch) * f.speed * lift - (1 - lift) * GRAVITY * 0.8;
 
       const horiz = Math.cos(f.pitch) * f.speed;
@@ -137,11 +169,14 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
       f.x = nx;
       f.z = nz;
       f.y = Math.min(ny, ceiling);
-      if (f.y >= ceiling) f.pitch = Math.min(f.pitch, 0);
+      if (f.y >= ceiling) {
+        f.pitch = Math.min(f.pitch, 0);
+        am.pitch = Math.min(am.pitch, 0);
+      }
 
       // touchdown
       if (f.y <= floorHere + 0.4) {
-        const gentle = f.vy > -5.5 && f.pitch > -0.3 && Math.abs(f.roll) < 0.4 && f.speed < MAX_SPEED * 0.95;
+        const gentle = f.vy > -6 && f.pitch > -0.35 && Math.abs(f.roll) < 0.45 && f.speed < MAX_SPEED * 0.95;
         if (!gentle) {
           crash();
           return;
@@ -151,14 +186,17 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
         f.pitch = 0;
         f.roll = 0;
         f.vy = 0;
+        am.pitch = 0;
       }
     }
 
     // stay inside the world
-    if (Math.abs(f.x) > bounds || Math.abs(f.z) > bounds) {
-      f.x = clamp(f.x, -bounds, bounds);
-      f.z = clamp(f.z, -bounds, bounds);
+    const box: Box = typeof bounds === "number" ? { minX: -bounds, maxX: bounds, minZ: -bounds, maxZ: bounds } : bounds;
+    if (f.x < box.minX || f.x > box.maxX || f.z < box.minZ || f.z > box.maxZ) {
+      f.x = clamp(f.x, box.minX, box.maxX);
+      f.z = clamp(f.z, box.minZ, box.maxZ);
       f.heading += Math.PI * dt; // swing back toward the middle
+      am.yaw = f.heading;
     }
 
     // the rest of the game reads the player pose
@@ -178,16 +216,25 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
       body.current.position.y = f.onGround ? 0 : Math.sin(state.clock.elapsedTime * 1.7) * 0.12;
     }
 
-    // chase camera, behind and a little above, following pitch a touch
+    // chase camera: behind the aim direction, so you look where you're steering
     const back = 13 + f.speed * 0.12;
-    const fx = Math.sin(f.heading);
-    const fz = Math.cos(f.heading);
-    const target = new Vector3(f.x - fx * back, f.y + 5 - Math.sin(f.pitch) * 4, f.z - fz * back);
+    const fx = Math.sin(am.yaw);
+    const fz = Math.cos(am.yaw);
+    const target = new Vector3(f.x - fx * back, f.y + 5 - Math.sin(am.pitch) * 5, f.z - fz * back);
     target.y = Math.max(target.y, floorAt(target.x, target.z) + 2);
     camPos.current.lerp(target, 1 - Math.exp(-dt * 4));
-    camLook.current.lerp(new Vector3(f.x + fx * 8, f.y + 1.5 + Math.sin(f.pitch) * 6, f.z + fz * 8), 1 - Math.exp(-dt * 6));
+    camLook.current.lerp(new Vector3(f.x + fx * 10, f.y + 1.5 + Math.sin(am.pitch) * 10, f.z + fz * 10), 1 - Math.exp(-dt * 6));
     state.camera.position.copy(camPos.current);
     state.camera.lookAt(camLook.current);
+
+    // the aim reticle, out ahead where the mouse points
+    if (reticle.current) {
+      const r = reticle.current;
+      const cp = Math.cos(am.pitch);
+      r.position.set(f.x + fx * cp * 45, f.y + 1 + Math.sin(am.pitch) * 45, f.z + fz * cp * 45);
+      r.lookAt(state.camera.position);
+      r.visible = !f.onGround || Math.abs(aimOff) > 0.05;
+    }
 
     onFrame?.({ x: f.x, y: f.y, z: f.z });
 
@@ -200,10 +247,16 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
   });
 
   return (
-    <group ref={group}>
-      <group ref={body}>
-        <FlyingSleigh sackFill={sackFill} />
+    <>
+      <group ref={group}>
+        <group ref={body}>
+          <FlyingSleigh sackFill={sackFill} />
+        </group>
       </group>
-    </group>
+      <mesh ref={reticle} visible={false} renderOrder={10}>
+        <ringGeometry args={[0.9, 1.15, 32]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.75} depthTest={false} depthWrite={false} toneMapped={false} />
+      </mesh>
+    </>
   );
 }

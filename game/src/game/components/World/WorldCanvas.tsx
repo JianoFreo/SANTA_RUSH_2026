@@ -99,7 +99,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
       shadows="percentage"
       flat={high}
       dpr={high ? [1, 1.75] : [0.75, 1]}
-      camera={{ fov: 55, near: 0.1, far: 700, position: [0, 14, 48] }}
+      camera={{ fov: 55, near: 0.1, far: 1100, position: [0, 14, 48] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       className="absolute inset-0 touch-none"
     >
@@ -137,7 +137,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
             floorAt={floorAt}
             ceiling={140}
             onCrash={onCrash}
-            bounds={world.bounds}
+            bounds={{ minX: -185, maxX: 620, minZ: -185, maxZ: 185 }}
             sackFill={1}
             onFrame={(p) => {
               const d = Math.hypot(p.x - PORTAL.x, p.y - PORTAL.y, p.z - PORTAL.z);

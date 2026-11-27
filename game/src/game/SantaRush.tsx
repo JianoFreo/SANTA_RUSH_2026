@@ -486,7 +486,7 @@ export default function SantaRush() {
       setDialogue(null);
       setFlightStart(takeoff);
       sfx.quest();
-      toast(`${res.run.gifts_taken} gifts aboard! Take off down the runway and fly into the portal above the village.`, "success");
+      toast(`${res.run.gifts_taken} gifts aboard! Take off down the runway: the portal waits in the sky past its far end.`, "success");
     } catch (error) {
       toast(apiErrorMessage(error), "warning");
     }
@@ -659,7 +659,7 @@ export default function SantaRush() {
     });
     setSummary(null);
     setPage("play");
-    toast("Home again! Line up with the runway east of the stable and land.");
+    toast("Home again! The runway is ahead of you: line up, throttle down and land.");
   }, [setPage, toast]);
 
   /** Leave the city (portal or button): a delivery night ends with its summary; free flight goes home. */

@@ -1,11 +1,11 @@
-// The portal that opens in the sky above the village when a sleigh takes off.
+// The portal that opens in the sky past the far (east) end of the runway when a sleigh takes off.
 // A swirling disc of light inside a ring of ice; fly through it to reach the city.
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { AdditiveBlending, Color, DoubleSide, ShaderMaterial, type Group } from "three";
 
-/** The village portal: high over the plaza, its face turned toward the runway (east). */
-export const PORTAL = { x: 0, y: 72, z: -20, radius: 10, facing: Math.PI / 2 };
+/** The village portal: in the sky beyond the far (east) end of the runway, facing it. */
+export const PORTAL = { x: 520, y: 70, z: -4, radius: 13, facing: Math.PI / 2 };
 
 const vertex = /* glsl */ `
   varying vec2 vUv;
