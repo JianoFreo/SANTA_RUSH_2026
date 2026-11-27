@@ -15,6 +15,14 @@ interface Props {
   seated?: boolean;
 }
 
+/** Where the sack hangs on Santa's back: a pivot near the shoulders, tilted so the tied neck leans over the right shoulder. */
+const SACK_POS: [number, number, number] = [0.1, 1.3, -0.6];
+const SACK_TILT: [number, number, number] = [0.22, 0, -0.28];
+/** The sack's centre sits behind the pivot (in sack units, so it stays against the back as it grows). */
+const SACK_OFFSET: [number, number, number] = [0, 0, -0.55];
+/** Big even when nearly empty, and properly heavy when full. */
+const sackScale = (fill: number) => 0.85 + fill * 0.5;
+
 /** Uses public/models/santa.glb when present, else the procedural sculpt. */
 export default function SantaModel(props: Props) {
   const real = useModelPresent("santa");
@@ -24,8 +32,8 @@ export default function SantaModel(props: Props) {
     <Suspense fallback={fallback}>
       <GltfCharacter slot="santa" motion={props.motion} />
       {!props.seated && (
-        <group position={[0, 1.45, -0.55]} scale={0.5 + props.sackFill * 0.7}>
-          <Sculpt id="santaSack" position={[0, 0, -0.3]} />
+        <group position={SACK_POS} rotation={SACK_TILT} scale={sackScale(props.sackFill)}>
+          <Sculpt id="santaSack" position={SACK_OFFSET} />
         </group>
       )}
     </Suspense>
@@ -73,11 +81,13 @@ function SculptedSanta({ motion, sackFill, seated = false }: Props) {
       head.current.rotation.z = 0.05 * (1 - Math.min(1, sw)); // a slight, easy head tilt
     }
     if (sack.current) {
-      const target = 0.55 + sackFill * 0.75;
+      const target = sackScale(sackFill);
       const s = sack.current.scale.x + (target - sack.current.scale.x) * Math.min(1, dt * 3);
       sack.current.scale.setScalar(s);
       sack.current.visible = !seated;
-      sack.current.rotation.z = Math.sin(phase) * 0.06 * sw;
+      // heavy sway: swings side to side with the stride and bounces a little behind the step
+      sack.current.rotation.z = SACK_TILT[2] + Math.sin(phase) * 0.08 * sw;
+      sack.current.rotation.x = SACK_TILT[0] + Math.abs(Math.cos(phase)) * 0.05 * sw + Math.sin(t * 1.8) * 0.01;
     }
   });
 
@@ -100,9 +110,9 @@ function SculptedSanta({ motion, sackFill, seated = false }: Props) {
         <Sculpt id="santaHead" />
         <Eyes spread={0.17} size={0.042} position={[0, 0.06, 0.23]} iris="#4f7ca8" />
       </group>
-      {/* gift sack, grows as toys are made */}
-      <group ref={sack} position={[0, 1.55, -0.68]} scale={0.55}>
-        <Sculpt id="santaSack" position={[0, 0, -0.3]} />
+      {/* gift sack slung over the right shoulder, grows as toys are made */}
+      <group ref={sack} position={SACK_POS} rotation={SACK_TILT} scale={sackScale(sackFill)}>
+        <Sculpt id="santaSack" position={SACK_OFFSET} />
       </group>
     </group>
   );
