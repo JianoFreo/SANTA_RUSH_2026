@@ -4,8 +4,7 @@ export interface ErrorBody {
   message: string;
 }
 
-export namespace getSave {
-  export type params = { save_id: string };
+export namespace getProgress {
   export type response = { message: string; save: Save };
   export type error = ErrorBody;
 }
