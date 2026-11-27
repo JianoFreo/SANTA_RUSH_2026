@@ -51,6 +51,7 @@ class Lobby {
   // ------------------------------------------------------------- membership
   connect(player: { player_id: string; username: string }, socket: WebSocket): void {
     let s = this.sessions.get(player.player_id);
+    let fresh = false;
     if (s) {
       // same account again: the newest connection wins
       if (s.socket && s.socket !== socket) {
@@ -73,7 +74,7 @@ class Lobby {
       };
       this.sessions.set(s.player_id, s);
       if (!free) this.queue.push(s.player_id);
-      if (free) this.announce(`${s.username} joined the village`, "joined");
+      fresh = true;
     }
     send(socket, {
       t: "welcome",
@@ -83,6 +84,8 @@ class Lobby {
       max: ENV.MAX_PLAYERS,
       server_time: Date.now() / 1000,
     });
+    // tell everyone else only after the newcomer has their own welcome
+    if (fresh && s.status === "playing") this.announce(`${s.username} joined the village`, "joined");
     this.broadcastQueue();
   }
 

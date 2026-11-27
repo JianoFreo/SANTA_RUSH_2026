@@ -3,6 +3,7 @@
 // village plaza (Christmas tree) is the origin and -Z is north.
 import type { Item, Landmark, Quest, Spawn, Villager, World, Zone } from "../types/world.types.js";
 import { mulberry32 } from "../utils/random.js";
+import { city } from "./city.seed.js";
 
 const facing = (x: number, z: number, tx = 0, tz = 0) => Math.atan2(tx - x, tz - z);
 
@@ -551,4 +552,5 @@ export const world: World = {
   quests,
   spawns,
   landmarks,
+  city,
 };
