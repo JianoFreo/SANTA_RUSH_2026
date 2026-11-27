@@ -1,4 +1,5 @@
-// Builds what a villager says right now from their quest and the player's save.
+// Builds what a villager says right now from their mission and the player's progress.
+// Missions are repeatable: once done, the villager offers another batch.
 import type { DialogueState } from "../interface/Game";
 import type { Save } from "../interface/Save";
 import type { Quest, Villager, World } from "../interface/World";
@@ -17,35 +18,11 @@ export function questPhase(quest: Quest | undefined, save: Save | null): QuestPh
   return (save?.inventory[quest.item_id] ?? 0) >= quest.required ? "ready" : "active";
 }
 
-export function allQuestsDone(world: World, save: Save | null): boolean {
-  return !!save && world.quests.every((q) => save.quests[q.quest_id] === "done");
-}
-
 export function openingDialogue(world: World, villager: Villager, save: Save | null): DialogueState {
   const quest = questFor(world, villager);
   const phase = questPhase(quest, save);
   const base = { villager_id: villager.villager_id };
   const chat = villager.lines.length > 0 ? [{ label: "Tell me something", action: "chat" as const }] : [];
-
-  if (villager.villager_id === "V-COMET" && allQuestsDone(world, save)) {
-    return save?.launched
-      ? {
-          ...base,
-          text: "Another lap of the sky, boss? The team never tires of it.",
-          choices: [
-            { label: "Fly again", action: "launch" },
-            { label: "Later", action: "close" },
-          ],
-        }
-      : {
-          ...base,
-          text: `The sack is full: ${save?.gifts ?? 0} gifts, every one made by the village tonight. The team is harnessed. Ready to start the Rush?`,
-          choices: [
-            { label: "Launch the sleigh", action: "launch" },
-            { label: "Not yet", action: "close" },
-          ],
-        };
-  }
 
   switch (phase) {
     case "available":
@@ -68,8 +45,14 @@ export function openingDialogue(world: World, villager: Villager, save: Save | n
         choices: [...chat, { label: "On my way", action: "close" }],
       };
     }
-    case "done":
-      return { ...base, text: quest!.dialogue.after, choices: [...chat, { label: "Goodbye", action: "close" }] };
+    case "done": {
+      const times = save?.completions[quest!.quest_id] ?? 1;
+      return {
+        ...base,
+        text: `${quest!.dialogue.after} ${times > 1 ? `That's ${times} batches so far!` : ""} Fancy making another batch? The children never run out of wishes.`,
+        choices: [{ label: "Another batch!", action: "accept" }, ...chat, { label: "Goodbye", action: "close" }],
+      };
+    }
     default:
       return { ...base, text: villager.greeting, choices: [...chat, { label: "Goodbye", action: "close" }] };
   }

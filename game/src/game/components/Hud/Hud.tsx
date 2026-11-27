@@ -24,9 +24,16 @@ export interface HudProps {
   onToggleMute: () => void;
   quality: "high" | "low";
   onToggleQuality: () => void;
+  /** Standing by the parked sleigh. */
+  nearSleigh: boolean;
+  /** In the air, heading for the portal. */
+  flying: boolean;
+  onBoard: () => void;
+  /** Usernames of everyone in the world (incl. this player). */
+  online: string[];
 }
 
-export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality }: HudProps) {
+export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online }: HudProps) {
   const [helpOpen, setHelpOpen] = useState(true);
   const speaker = dialogue ? world.villagers.find((v) => v.villager_id === dialogue.villager_id) : undefined;
 
@@ -36,6 +43,17 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
         <div className="flex w-80 max-w-[42vw] flex-col gap-3">
           <SackMeter world={world} save={save} />
           <QuestLog world={world} save={save} board={board} />
+          <section className="panel pointer-events-auto px-4 py-2.5" aria-label="Santas online">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">Santas online · {online.length}</h2>
+            <p className="mt-0.5 text-sm leading-snug">
+              {online.map((n, i) => (
+                <span key={n} className={n === save.username ? "font-bold text-accent" : "text-text"}>
+                  {n}
+                  {i < online.length - 1 ? ", " : ""}
+                </span>
+              ))}
+            </p>
+          </section>
         </div>
         <Minimap world={world} save={save} runtime={runtime} />
       </div>
@@ -43,8 +61,31 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
       <Toasts toasts={toasts} />
 
       <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-3 px-4">
-        {dialogue && speaker ? (
+        {flying ? (
+          <div className="panel px-4 py-2.5 text-center text-sm">
+            <span className="font-bold text-accent">Fly into the glowing portal above the village.</span>
+            <span className="block text-xs text-text-muted">W/S speed · A/D steer · Space climb · Shift dive</span>
+          </div>
+        ) : dialogue && speaker ? (
           <DialogueBox villager={speaker} dialogue={dialogue} onChoose={onChoose} />
+        ) : nearSleigh ? (
+          <button
+            type="button"
+            onClick={onBoard}
+            disabled={save.gifts <= 0}
+            className="panel pointer-events-auto flex items-center gap-3 px-4 py-2.5 text-left disabled:opacity-80"
+          >
+            <span className="keycap">E</span>
+            <span className="text-sm">
+              {save.gifts > 0 ? (
+                <>
+                  Board the sleigh with <span className="font-bold text-accent">{save.gifts} gifts</span> and fly to the city
+                </>
+              ) : (
+                <span className="text-text-muted">The sleigh is ready, but your sack is empty. Help the elves first.</span>
+              )}
+            </span>
+          </button>
         ) : (
           nearest && <InteractPrompt villager={nearest} onTalk={() => onTalk(nearest.villager_id)} />
         )}

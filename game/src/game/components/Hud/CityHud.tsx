@@ -1,0 +1,168 @@
+// Heads-up display for a delivery night: what's left in the sack, the night clock,
+// busts, the chimney prompt and a top-down map of the rooftops and searchlights.
+import { useEffect, useRef, useState, type RefObject } from "react";
+import type { Runtime, Toast } from "../../../interface/Game";
+import type { City, CityHouse, CityRun } from "../../../interface/World";
+import { kidsAwake, SPOT_RADIUS, towerSpot } from "../../../utils/city";
+import Toasts from "./Hud/Toasts";
+
+interface Props {
+  city: City;
+  run: CityRun;
+  runtime: RefObject<Runtime>;
+  target: CityHouse | null;
+  busy: boolean;
+  bustFlash: number;
+  toasts: Toast[];
+  onDeliver: () => void;
+  onEnd: () => void;
+}
+
+function CityMap({ city, run, runtime }: { city: City; run: CityRun; runtime: RefObject<Runtime> }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const runRef = useRef(run);
+  runRef.current = run;
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const SIZE = 180;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    el.width = SIZE * dpr;
+    el.height = SIZE * dpr;
+    const g = el.getContext("2d")!;
+    const span = city.size + 40;
+    const toMap = (x: number, z: number) => [((x + span / 2) / span) * SIZE, ((z + span / 2) / span) * SIZE] as const;
+    let raf = 0;
+    let last = 0;
+    const draw = (now: number) => {
+      raf = requestAnimationFrame(draw);
+      if (now - last < 80) return;
+      last = now;
+      const t = Date.now() / 1000 + runtime.current.serverOffset;
+      const delivered = new Set(runRef.current.delivered_houses);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.fillStyle = "rgba(10,21,48,0.9)";
+      g.fillRect(0, 0, SIZE, SIZE);
+      for (const h of city.houses) {
+        const [x, z] = toMap(h.x, h.z);
+        g.fillStyle = delivered.has(h.house_id) ? "#5fd39a" : kidsAwake(h, t) ? "#ffcf7a" : "rgba(207,220,242,0.45)";
+        g.fillRect(x - 2.5, z - 2.5, 5, 5);
+      }
+      for (const tw of city.towers) {
+        const s = towerSpot(tw, t);
+        const [x, z] = toMap(s.x, s.z);
+        g.fillStyle = "rgba(255,90,100,0.35)";
+        g.beginPath();
+        g.arc(x, z, (SPOT_RADIUS / span) * SIZE * 1.6, 0, Math.PI * 2);
+        g.fill();
+        const [tx, tz] = toMap(tw.x, tw.z);
+        g.fillStyle = "#ef5a6a";
+        g.fillRect(tx - 2, tz - 2, 4, 4);
+      }
+      const p = runtime.current.player;
+      const [px, pz] = toMap(p.x, p.z);
+      g.save();
+      g.translate(px, pz);
+      g.rotate(Math.PI - p.heading);
+      g.fillStyle = "#fff";
+      g.beginPath();
+      g.moveTo(0, -6);
+      g.lineTo(4, 4);
+      g.lineTo(-4, 4);
+      g.closePath();
+      g.fill();
+      g.restore();
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [city, runtime]);
+  return <canvas ref={canvas} className="rounded-xl" style={{ width: 180, height: 180 }} role="img" aria-label="City map: gold windows are awake, green houses are delivered, red circles are searchlights" />;
+}
+
+export default function CityHud({ city, run, runtime, target, busy, bustFlash, toasts, onDeliver, onEnd }: Props) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, []);
+
+  const elapsed = (now - Date.parse(run.started_at)) / 1000;
+  const left = Math.max(0, city.night_seconds - elapsed);
+  const mm = Math.floor(left / 60);
+  const ss = String(Math.floor(left % 60)).padStart(2, "0");
+  const sack = run.gifts_taken - run.delivered;
+  const awake = target ? kidsAwake(target, now / 1000 + runtime.current.serverOffset) : false;
+
+  return (
+    <div className="pointer-events-none absolute inset-0 p-4">
+      {/* red flash when spotted */}
+      <div
+        className="absolute inset-0 transition-opacity duration-500"
+        style={{ opacity: bustFlash, background: "radial-gradient(circle, transparent 40%, rgba(239,90,106,0.55))" }}
+        aria-hidden
+      />
+      <div className="flex items-start justify-between gap-4">
+        <section className="panel pointer-events-auto w-72 px-4 py-3" aria-label="Tonight">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-display text-lg font-bold">{city.name}</h2>
+            <span className={`font-mono text-lg font-bold tabular-nums ${left < 30 ? "text-danger" : "text-text"}`}>
+              {mm}:{ss}
+            </span>
+          </div>
+          <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg bg-night-950/50 py-1.5">
+              <div className="text-xl font-bold tabular-nums text-accent">{sack}</div>
+              <div className="text-[11px] text-text-muted">in the sack</div>
+            </div>
+            <div className="rounded-lg bg-night-950/50 py-1.5">
+              <div className="text-xl font-bold tabular-nums text-success">{run.delivered}</div>
+              <div className="text-[11px] text-text-muted">delivered</div>
+            </div>
+            <div className="rounded-lg bg-night-950/50 py-1.5">
+              <div className="text-xl font-bold tabular-nums text-danger">
+                {run.busted}/{city.max_busts}
+              </div>
+              <div className="text-[11px] text-text-muted">busted</div>
+            </div>
+          </div>
+          <p className="mt-2 text-xs leading-snug text-text-muted">
+            Fly to a gold marker, hover over the chimney (S to slow, Shift to dive) and press E. Never deliver to a lit window, and stay
+            out of the searchlights below their height.
+          </p>
+          <button type="button" onClick={onEnd} className="mt-2 text-xs text-text-muted underline-offset-2 hover:text-text hover:underline">
+            End the night and fly home
+          </button>
+        </section>
+        <CityMap city={city} run={run} runtime={runtime} />
+      </div>
+
+      <Toasts toasts={toasts} />
+
+      <div className="absolute inset-x-0 bottom-8 flex justify-center">
+        {target ? (
+          <button
+            type="button"
+            onClick={onDeliver}
+            disabled={busy || sack <= 0}
+            className={`panel pointer-events-auto flex items-center gap-3 px-4 py-2.5 ${awake ? "border-danger/70" : "border-accent/70"}`}
+          >
+            <span className="keycap">E</span>
+            <span className="text-sm">
+              {awake ? (
+                <span className="font-bold text-danger">The kids are awake in there! Wait for the lights to go out.</span>
+              ) : (
+                <>
+                  Drop a gift down this chimney <span className="text-text-muted">({target.house_id})</span>
+                </>
+              )}
+            </span>
+          </button>
+        ) : (
+          <div className="panel px-4 py-2 text-xs text-text-muted">
+            W/S speed · A/D steer · Space climb · Shift dive
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

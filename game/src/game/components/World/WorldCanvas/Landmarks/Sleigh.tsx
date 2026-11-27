@@ -1,9 +1,5 @@
-// Santa's sleigh. Parked by the stable; in the finale it lifts off with a team and
-// circles the valley, writing its position to runtime.sleigh for the chase camera.
-import { useEffect, useRef, type RefObject } from "react";
-import { useFrame } from "@react-three/fiber";
-import type { Group } from "three";
-import type { Runtime } from "../../../../../interface/Game";
+// Santa's sleigh: parked by the stable, and the flying version used for every
+// player in the air (village -> portal, and over the city).
 import ReindeerModel from "../../../Characters/ReindeerModel";
 import SantaModel from "../../../Characters/SantaModel";
 import { useMotion } from "../../../Characters/motion";
@@ -17,8 +13,8 @@ interface Props {
   parked: { x: number; y: number; z: number; rotation: number };
   lanterns: boolean;
   sackFill: number;
-  flying: boolean;
-  runtime: RefObject<Runtime>;
+  /** This player is flying it right now. */
+  taken: boolean;
 }
 
 /** public/models/sleigh.glb when present, else the sculpted hull. */
@@ -73,66 +69,32 @@ function SleighBody({ lanterns, sackFill }: { lanterns: boolean; sackFill: numbe
   );
 }
 
-export default function Sleigh({ parked, lanterns, sackFill, flying, runtime }: Props) {
-  const group = useRef<Group>(null);
-  const team = useRef<Group>(null);
-  const started = useRef<number | null>(null);
-  const santaMotion = useMotion();
-
-  useEffect(() => {
-    started.current = null;
-  }, [flying]);
-
-  useFrame((state) => {
-    const g = group.current;
-    if (!g) return;
-    if (!flying) {
-      g.position.set(parked.x, parked.y, parked.z);
-      g.rotation.set(0, parked.rotation, 0);
-      runtime.current.sleigh = { x: parked.x, y: parked.y, z: parked.z, heading: parked.rotation };
-      if (team.current) team.current.visible = false;
-      return;
-    }
-    if (team.current) team.current.visible = true;
-    if (started.current === null) started.current = state.clock.elapsedTime;
-    const s = state.clock.elapsedTime - started.current;
-
-    // circle the valley; ease in from the parked spot over the first 6 seconds
-    const R = 75;
-    const w = 0.12;
-    const a = s * w;
-    const cx = Math.cos(a) * R;
-    const cz = Math.sin(a) * R;
-    const cy = 42 + Math.sin(s * 0.5) * 4;
-    const k = Math.min(1, s / 6);
-    const ease = k * k * (3 - 2 * k);
-    const x = parked.x + (cx - parked.x) * ease;
-    const z = parked.z + (cz - parked.z) * ease;
-    const y = parked.y + (cy - parked.y) * ease;
-
-    const heading = Math.atan2(-Math.sin(a), Math.cos(a)) * ease + parked.rotation * (1 - ease);
-    g.position.set(x, y, z);
-    g.rotation.set(-0.08 * ease, heading, 0.25 * ease);
-    runtime.current.sleigh = { x, y, z, heading };
-  });
-
+/** The sleigh parked by the stable. Hidden while this player is flying it. */
+export default function Sleigh({ parked, lanterns, sackFill, taken }: Props) {
+  if (taken) return null;
   return (
-    <group ref={group}>
-      <SleighBody lanterns={lanterns || flying} sackFill={sackFill} />
-      {flying && (
-        <group position={[0, 1.08, -1.0]}>
-          <SantaModel motion={santaMotion} sackFill={0} seated />
-        </group>
-      )}
-      <group ref={team} visible={false}>
-        {[0, 1].map((row) =>
-          [-0.9, 0.9].map((x) => (
-            <group key={`${row}${x}`} position={[x, 0.2, 5 + row * 2.6]}>
-              <ReindeerModel flying harness color={row === 0 ? "#8b5a3c" : "#7a4e33"} seed={row + x} />
-            </group>
-          )),
-        )}
+    <group position={[parked.x, parked.y, parked.z]} rotation={[0, parked.rotation, 0]}>
+      <SleighBody lanterns={lanterns} sackFill={sackFill} />
+    </group>
+  );
+}
+
+/** A sleigh in the air: hull, Santa at the reins and a galloping team. */
+export function FlyingSleigh({ sackFill = 0.5 }: { sackFill?: number }) {
+  const santaMotion = useMotion();
+  return (
+    <group>
+      <SleighBody lanterns sackFill={sackFill} />
+      <group position={[0, 1.08, -1.0]}>
+        <SantaModel motion={santaMotion} sackFill={0} seated />
       </group>
+      {[0, 1].map((row) =>
+        [-0.9, 0.9].map((x) => (
+          <group key={`${row}${x}`} position={[x, 0.2, 5 + row * 2.6]}>
+            <ReindeerModel flying harness color={row === 0 ? "#8b5a3c" : "#7a4e33"} seed={row + x} />
+          </group>
+        )),
+      )}
     </group>
   );
 }

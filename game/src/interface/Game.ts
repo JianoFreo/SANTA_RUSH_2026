@@ -1,8 +1,8 @@
 // Client-only game types shared between the 3D world and the HUD.
 
-export type GamePage = "title" | "play" | "finale";
+export type GamePage = "title" | "queue" | "play" | "city" | "summary";
 
-export type DialogueAction = "accept" | "turn-in" | "chat" | "launch" | "close";
+export type DialogueAction = "accept" | "turn-in" | "chat" | "close";
 
 export interface DialogueChoice {
   label: string;
@@ -35,4 +35,25 @@ export interface Runtime {
   sleigh: { x: number; y: number; z: number; heading: number };
   /** Trees (by forest index) between the camera and Santa; their canopies are hidden. */
   occludedTrees: Set<number>;
+  /** The local sleigh while flying (village -> portal, and the city). */
+  flight: { x: number; y: number; z: number; heading: number; speed: number };
+  /** Where this client is and how it moves, sent to everyone ~10x a second. */
+  scene: "village" | "city";
+  mode: "walk" | "fly";
+  /** Other players, smoothed toward their latest broadcast pose. */
+  remotes: Map<string, RemotePlayer>;
+  /** serverTime ~= Date.now()/1000 + serverOffset (shared lit windows and searchlights). */
+  serverOffset: number;
+}
+
+export interface RemotePlayer {
+  id: string;
+  name: string;
+  scene: "village" | "city";
+  mode: "walk" | "fly";
+  /** Latest pose from the server. */
+  target: { x: number; y: number; z: number; h: number; s: number };
+  /** What we draw (eases toward target). */
+  current: { x: number; y: number; z: number; h: number; s: number };
+  seen: number;
 }
