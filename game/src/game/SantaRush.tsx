@@ -298,6 +298,18 @@ export default function SantaRush() {
     setSave(null);
   }, [disconnect]);
 
+  /** Log out from inside the game: free the slot, forget the login, back to the title. */
+  const logout = useCallback(() => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    signOut();
+    setDialogue(null);
+    setFlightStart(null);
+    setRun(null);
+    setSummary(null);
+    setAuthError(null);
+    setPage("title");
+  }, [signOut, setPage]);
+
   useEffect(() => () => conn.current?.close(), []);
 
   // dev builds only: lets automated browser tests steer the sleigh
@@ -603,6 +615,25 @@ export default function SantaRush() {
   const aiming = !isPhone && (page === "play" || page === "city") && !dialogue;
   const { locked: mouseLocked, requestLock } = usePointerLock(aiming);
 
+  // the "press Ctrl to aim" hint shows once per switch into play/city, then fades out
+  const [aimHint, setAimHint] = useState<"shown" | "fading" | "hidden">("hidden");
+  useEffect(() => {
+    if (isPhone || (page !== "play" && page !== "city")) {
+      setAimHint("hidden");
+      return;
+    }
+    setAimHint("shown");
+    const fade = window.setTimeout(() => setAimHint("fading"), 3500);
+    const hide = window.setTimeout(() => setAimHint("hidden"), 4200);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(hide);
+    };
+  }, [page, isPhone]);
+  useEffect(() => {
+    if (mouseLocked) setAimHint("hidden");
+  }, [mouseLocked]);
+
   const nearestVillager = useMemo(() => (nearest ? villagerById(nearest) : undefined), [nearest, villagerById]);
   const delivered = useMemo(() => new Set(run?.delivered_houses ?? []), [run?.delivered_houses]);
 
@@ -695,14 +726,23 @@ export default function SantaRush() {
           onBoard={() => void boardSleigh()}
           online={online}
           isPhone={isPhone}
+          onLogout={logout}
         />
       )}
       {isPhone && !dialogue && ((page === "play" && save) || (page === "city" && run)) && (
         <TouchControls mode={page === "city" || flightStart ? "fly" : "walk"} canDrop={page === "city" && !!target} />
       )}
-      {aiming && !mouseLocked && (
-        <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center">
-          <div className="panel pointer-events-auto flex items-center gap-2 px-3 py-1.5 text-xs text-text-muted">
+      {aiming && !mouseLocked && aimHint !== "hidden" && (
+        <div
+          className={`pointer-events-none absolute inset-x-0 top-16 flex justify-center transition-opacity duration-700 ${
+            aimHint === "fading" ? "opacity-0" : "opacity-100"
+          }`}
+        >
+          <div
+            className={`panel flex items-center gap-2 px-3 py-1.5 text-xs text-text-muted ${
+              aimHint === "fading" ? "" : "pointer-events-auto"
+            }`}
+          >
             <span>
               Press <span className="keycap !h-5 text-[10px]">Ctrl</span> to aim with the mouse
             </span>

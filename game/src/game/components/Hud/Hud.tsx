@@ -34,9 +34,10 @@ export interface HudProps {
   online: string[];
   /** Phone layout: touch controls, panels start collapsed, no keyboard help. */
   isPhone?: boolean;
+  onLogout: () => void;
 }
 
-export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false }: HudProps) {
+export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false, onLogout }: HudProps) {
   const [helpOpen, setHelpOpen] = useState(false);
   const activeTasks = world.quests.filter((q) => save.quests[q.quest_id] === "active").length;
   const speaker = dialogue ? world.villagers.find((v) => v.villager_id === dialogue.villager_id) : undefined;
@@ -97,14 +98,16 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
         )}
       </div>
 
-      {!isPhone && <ControlsHelp
+      <ControlsHelp
         open={helpOpen}
         onToggle={() => setHelpOpen((o) => !o)}
         muted={muted}
         onToggleMute={onToggleMute}
         quality={quality}
         onToggleQuality={onToggleQuality}
-      />}
+        onLogout={onLogout}
+        isPhone={isPhone}
+      />
     </div>
   );
 }

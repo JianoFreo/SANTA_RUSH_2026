@@ -57,7 +57,7 @@ export default function TitleScreen({ world, username, lobby, leaderboard, busy,
                 {busy ? "Connecting..." : full ? "Join the queue" : "Play"}
               </button>
               <button type="button" onClick={onSignOut} className="text-xs text-text-muted underline-offset-2 hover:text-text hover:underline">
-                Not you? Sign out
+                Not you? Log out
               </button>
             </div>
           </div>
