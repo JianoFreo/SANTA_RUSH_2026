@@ -47,7 +47,7 @@ export const landmarks: Landmark[] = [
     x: 0,
     z: 0,
     rotation: 0,
-    collider: { shape: "circle", radius: 3.4 },
+    collider: { shape: "circle", radius: 4.8 },
   },
   ...STATIONS.map<Landmark>((s) => ({
     landmark_id: s.id,
@@ -288,7 +288,7 @@ export const quests: Quest[] = [
 
 // ---------------------------------------------------------------- villagers
 const station = (id: string) => STATIONS.find((s) => s.id === id)!;
-const atStation = (id: string) => inFrontOf(station(id).x, station(id).z, 3.2);
+const atStation = (id: string) => inFrontOf(station(id).x, station(id).z, 2.3);
 
 export const villagers: Villager[] = [
   {

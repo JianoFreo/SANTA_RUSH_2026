@@ -76,3 +76,9 @@ export function generateForest(world: World, target = 1150): TreeSpec[] {
 export function treeColliderRadius(t: TreeSpec): number {
   return t.kind === "cane" ? 0.35 * t.scale : 0.55 * t.scale;
 }
+
+/** Widest part of the tree, used to keep the camera out of the branches. */
+export function treeCanopyRadius(t: TreeSpec): number {
+  if (t.kind === "cane") return 1.1 * t.scale;
+  return 2.3 * (t.kind === "fir" ? 1.25 : 1) * t.scale;
+}

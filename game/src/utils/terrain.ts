@@ -35,16 +35,16 @@ export function heightAt(x: number, z: number): number {
   // a ridge behind the lumber camp
   h += bump(x, z, -60, -140, 14, 20);
 
-  // flatten the lake bed to exactly 0
+  // small surface texture everywhere outside the plaza
+  h += Math.sin(x * 0.35) * Math.sin(z * 0.31) * 0.12 * smoothstep(12, 30, fromVillage);
+
+  // flatten the lake bed to exactly 0 (after the texture, so nothing pokes through the ice)
   const fromLake = Math.hypot(x - LAKE.x, z - LAKE.z);
   h *= smoothstep(LAKE.r - 1, LAKE.r + 12, fromLake);
 
   // mountains walling in the valley
   const edge = Math.max(Math.abs(x), Math.abs(z));
   h += smoothstep(150, 196, edge) * 48;
-
-  // small surface texture everywhere outside the plaza
-  h += Math.sin(x * 0.35) * Math.sin(z * 0.31) * 0.12 * smoothstep(12, 30, fromVillage);
 
   return h;
 }

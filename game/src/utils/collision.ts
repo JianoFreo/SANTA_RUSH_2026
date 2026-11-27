@@ -3,7 +3,8 @@
 import type { Landmark } from "../interface/World";
 
 export type Collider =
-  | { kind: "circle"; x: number; z: number; r: number }
+  /** `view`: radius that blocks the camera (a tree canopy is much wider than its trunk). */
+  | { kind: "circle"; x: number; z: number; r: number; view?: number; tree?: number }
   | { kind: "box"; x: number; z: number; hw: number; hd: number; cos: number; sin: number };
 
 const CELL = 12;
@@ -82,9 +83,9 @@ function pushOut(p: { x: number; z: number }, radius: number, c: Collider): bool
   const lz = dx * c.sin + dz * c.cos;
   const qx = Math.max(-c.hw, Math.min(c.hw, lx));
   const qz = Math.max(-c.hd, Math.min(c.hd, lz));
-  let ox = lx - qx;
-  let oz = lz - qz;
-  let d = Math.hypot(ox, oz);
+  const ox = lx - qx;
+  const oz = lz - qz;
+  const d = Math.hypot(ox, oz);
   let nlx: number;
   let nlz: number;
 
@@ -103,7 +104,6 @@ function pushOut(p: { x: number; z: number }, radius: number, c: Collider): bool
       nlx = lx;
       nlz = Math.sign(lz || 1) * (c.hd + radius);
     }
-    ox = oz = d = 0;
   }
 
   // local -> world
@@ -124,4 +124,25 @@ export function resolveCollisions(
     for (const c of extra) hit = pushOut(p, radius, c) || hit;
   }
   return hit;
+}
+
+/**
+ * Camera sightline test at (x, z). Tree canopies in the way are added to `trees`
+ * (they get hidden); returns true only for solid things the camera must not enter.
+ */
+export function blocksCamera(x: number, z: number, grid: ColliderGrid, trees: Set<number>): boolean {
+  for (const c of grid.near(x, z)) {
+    if (c.kind === "circle") {
+      const d = Math.hypot(x - c.x, z - c.z);
+      if (c.tree !== undefined && d < (c.view ?? c.r) + 0.3) trees.add(c.tree);
+      if (d < c.r + 0.3) return true;
+    } else {
+      const dx = x - c.x;
+      const dz = z - c.z;
+      const lx = dx * c.cos - dz * c.sin;
+      const lz = dx * c.sin + dz * c.cos;
+      if (Math.abs(lx) < c.hw + 0.4 && Math.abs(lz) < c.hd + 0.4) return true;
+    }
+  }
+  return false;
 }

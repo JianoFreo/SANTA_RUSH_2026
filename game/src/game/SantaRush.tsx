@@ -26,6 +26,8 @@ function createRuntime(): Runtime {
     camera: { yaw: 0 },
     villagers: new Map(),
     pendingPickups: new Set(),
+    sleigh: { x: 44, y: 0, z: 26, heading: 0 },
+    occludedTrees: new Set(),
   };
 }
 

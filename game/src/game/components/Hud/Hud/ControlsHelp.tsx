@@ -1,0 +1,50 @@
+const ROWS: Array<[string[], string]> = [
+  [["W", "A", "S", "D"], "Walk"],
+  [["Shift"], "Run"],
+  [["Space"], "Hop"],
+  [["E"], "Talk"],
+  [["Drag"], "Look around"],
+  [["Q", "R"], "Turn camera"],
+  [["Wheel"], "Zoom"],
+  [["M"], "Mute sound"],
+];
+
+interface Props {
+  open: boolean;
+  onToggle: () => void;
+  muted: boolean;
+  onToggleMute: () => void;
+}
+
+export default function ControlsHelp({ open, onToggle, muted, onToggleMute }: Props) {
+  return (
+    <div className="pointer-events-auto absolute bottom-4 right-4 flex flex-col items-end gap-2">
+      {open && (
+        <section className="panel px-4 py-3" aria-label="Controls">
+          <ul className="grid grid-cols-[auto_auto] items-center gap-x-3 gap-y-1.5 text-xs">
+            {ROWS.map(([keys, label]) => (
+              <li key={label} className="contents">
+                <span className="flex gap-1 justify-self-end">
+                  {keys.map((k) => (
+                    <span key={k} className="keycap">
+                      {k}
+                    </span>
+                  ))}
+                </span>
+                <span className="text-text-muted">{label}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="flex gap-2">
+        <button type="button" onClick={onToggleMute} className="panel px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text">
+          {muted ? "Sound off" : "Sound on"}
+        </button>
+        <button type="button" onClick={onToggle} className="panel px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text" aria-expanded={open}>
+          {open ? "Hide controls" : "Controls"}
+        </button>
+      </div>
+    </div>
+  );
+}
