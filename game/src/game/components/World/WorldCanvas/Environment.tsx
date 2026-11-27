@@ -1,9 +1,9 @@
-import { useMemo, useRef, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Billboard, Environment as ImageLight, Stars } from "@react-three/drei";
-import { AdditiveBlending, Color, DoubleSide, Object3D, ShaderMaterial, type DirectionalLight } from "three";
+import { AdditiveBlending, Color, DoubleSide, Object3D, ShaderMaterial, type DirectionalLight, type Mesh } from "three";
 import type { Runtime } from "../../../../interface/Game";
-import Constellations from "./Constellations";
+import DeepSky from "./DeepSky";
 
 const auroraVertex = /* glsl */ `
   uniform float uTime;
@@ -214,15 +214,18 @@ function Aurora({
   );
 }
 
+/** Render order for the sky backdrop: well before everything else. */
+const SKY_ORDER = -1000;
+
 export default function Environment({
   runtime,
   high,
-  constellations = false,
+  deepSky = false,
 }: {
   runtime: RefObject<Runtime>;
   high: boolean;
-  /** Draw the constellation figures (the city sky). */
-  constellations?: boolean;
+  /** Draw the Milky Way and the Andromeda galaxy (the city sky). */
+  deepSky?: boolean;
 }) {
   const sun = useRef<DirectionalLight>(null);
   const target = useMemo(() => new Object3D(), []);
@@ -242,6 +245,25 @@ export default function Environment({
     }
     if (sky.current) sky.current.position.set(focus.x, 0, focus.z);
   });
+
+  // The sky is a backdrop: it sits ~300 m out, but the mountains reach much further, so
+  // depth testing would draw the galaxies and the moon IN FRONT of distant peaks. Instead
+  // every sky object is drawn first (in the opaque pass, negative render order) without
+  // touching the depth buffer, and the terrain then simply paints over it.
+  useLayoutEffect(() => {
+    sky.current?.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.material || o.userData.skyBackdrop) return;
+      o.userData.skyBackdrop = true;
+      o.renderOrder = SKY_ORDER + o.renderOrder;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        m.depthTest = false;
+        m.depthWrite = false;
+        m.transparent = false; // keeps it in the opaque pass, drawn before the world
+        m.needsUpdate = true;
+      }
+    });
+  }, [deepSky]);
 
   return (
     <>
@@ -272,7 +294,7 @@ export default function Environment({
       <group ref={sky}>
         <Stars radius={300} depth={80} count={4000} factor={6} saturation={0.2} fade speed={0.6} />
         <Moon position={[160, 150, -240]} />
-        {constellations && <Constellations />}
+        {deepSky && <DeepSky />}
         {/* northern aurora, and a second, pinker one over the south side of the village */}
         <Aurora />
         <Aurora rotation={Math.PI} low="#4dffd2" high="#ff5cc8" speed={0.8} />

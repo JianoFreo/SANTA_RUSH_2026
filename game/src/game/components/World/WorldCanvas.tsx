@@ -104,7 +104,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
       className="absolute inset-0 touch-none"
     >
       <Suspense fallback={null}>
-        <Environment runtime={runtime} high={high} />
+        <Environment runtime={runtime} high={high} deepSky />
         <Terrain />
         <Forest trees={trees} runtime={runtime} />
         <Rocks rocks={rocks} />
@@ -125,7 +125,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
           onNearestChange={onNearestChange}
           onPickup={onPickup}
         />
-        <Snowfall />
+        <Snowfall count={1300} />
         <RemotePlayers runtime={runtime} scene="village" />
         <RunwayStrip runway={VILLAGE_RUNWAY} />
         <Portal open={mode === "fly"} />

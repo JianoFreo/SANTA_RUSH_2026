@@ -72,7 +72,7 @@ export default function CityCanvas(props: Props) {
       className="absolute inset-0 touch-none"
     >
       <Suspense fallback={null}>
-        <Environment runtime={runtime} high={high} constellations />
+        <Environment runtime={runtime} high={high} deepSky />
         <CityGround city={city} />
         <CityHouses houses={city.houses} delivered={delivered} runtime={runtime} markers={deliveries} />
         <Watchtowers towers={city.towers} runtime={runtime} />
