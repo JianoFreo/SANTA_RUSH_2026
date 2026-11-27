@@ -2,6 +2,7 @@
 // properly hidden behind geometry, unlike DOM overlays).
 import { useMemo } from "react";
 import { CanvasTexture, SRGBColorSpace } from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 interface Props {
   text: string;
@@ -50,10 +51,10 @@ export default function SignBoard({
     tex.anisotropy = 4;
     return tex;
   }, [text, width, height, bg, fg, border]);
+  const board = useMemo(() => new RoundedBoxGeometry(width, height, 0.12, 2, 0.035), [width, height]);
 
   return (
-    <mesh position={position} rotation={rotation} castShadow>
-      <boxGeometry args={[width, height, 0.12]} />
+    <mesh geometry={board} position={position} rotation={rotation} castShadow>
       <meshStandardMaterial attach="material-0" color="#4a2f1c" />
       <meshStandardMaterial attach="material-1" color="#4a2f1c" />
       <meshStandardMaterial attach="material-2" color="#4a2f1c" />

@@ -2,6 +2,12 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+
+const giftBody = new RoundedBoxGeometry(0.4, 0.4, 0.4, 3, 0.035);
+const ribbonA = new RoundedBoxGeometry(0.42, 0.42, 0.08, 2, 0.02);
+const ribbonB = new RoundedBoxGeometry(0.08, 0.42, 0.42, 2, 0.02);
+const block = new RoundedBoxGeometry(0.2, 0.2, 0.2, 3, 0.03);
 
 type P = { position?: [number, number, number]; rotation?: [number, number, number]; scale?: number };
 
@@ -40,8 +46,7 @@ export function BlockStack({ position, scale = 1 }: P) {
   return (
     <group position={position} scale={scale}>
       {[0, 1, 2].map((i) => (
-        <mesh key={i} position={[(i % 2) * 0.05, 0.1 + i * 0.2, 0]} rotation={[0, i * 0.4, 0]} castShadow>
-          <boxGeometry args={[0.2, 0.2, 0.2]} />
+        <mesh key={i} geometry={block} position={[(i % 2) * 0.05, 0.1 + i * 0.2, 0]} rotation={[0, i * 0.4, 0]} castShadow>
           <meshStandardMaterial color={BLOCK_COLORS[(i * 2 + Math.round((position?.[0] ?? 0) * 10)) % 5]} />
         </mesh>
       ))}
@@ -52,21 +57,18 @@ export function BlockStack({ position, scale = 1 }: P) {
 export function GiftBox({ position, rotation, scale = 1, color = "#c23b67", ribbon = "#f0c44a" }: P & { color?: string; ribbon?: string }) {
   return (
     <group position={position} rotation={rotation} scale={scale}>
-      <mesh position={[0, 0.2, 0]} castShadow>
-        <boxGeometry args={[0.4, 0.4, 0.4]} />
-        <meshStandardMaterial color={color} roughness={0.5} />
+      <mesh geometry={giftBody} position={[0, 0.2, 0]} castShadow receiveShadow>
+        <meshPhysicalMaterial color={color} roughness={0.45} sheen={0.5} sheenColor="#ffffff" />
       </mesh>
-      <mesh position={[0, 0.2, 0]}>
-        <boxGeometry args={[0.42, 0.42, 0.08]} />
-        <meshStandardMaterial color={ribbon} roughness={0.3} />
+      <mesh geometry={ribbonA} position={[0, 0.2, 0]}>
+        <meshPhysicalMaterial color={ribbon} roughness={0.25} metalness={0.3} clearcoat={0.6} />
       </mesh>
-      <mesh position={[0, 0.2, 0]}>
-        <boxGeometry args={[0.08, 0.42, 0.42]} />
-        <meshStandardMaterial color={ribbon} roughness={0.3} />
+      <mesh geometry={ribbonB} position={[0, 0.2, 0]}>
+        <meshPhysicalMaterial color={ribbon} roughness={0.25} metalness={0.3} clearcoat={0.6} />
       </mesh>
       {[-1, 1].map((s) => (
         <mesh key={s} position={[s * 0.07, 0.44, 0]} rotation={[0, 0, s * 0.6]}>
-          <torusGeometry args={[0.06, 0.02, 6, 10]} />
+          <torusGeometry args={[0.06, 0.02, 10, 20]} />
           <meshStandardMaterial color={ribbon} />
         </mesh>
       ))}

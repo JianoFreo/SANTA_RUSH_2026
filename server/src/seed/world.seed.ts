@@ -313,7 +313,7 @@ export const villagers: Villager[] = [
     name: "Bramble",
     kind: "elf",
     title: "Carpenter",
-    color: "#7a4e2d",
+    color: "#3d5a80",
     home: atStation("ST-CARPENTRY"),
     wander_radius: 0,
     station_id: "ST-CARPENTRY",

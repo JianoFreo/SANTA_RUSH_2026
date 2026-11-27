@@ -96,9 +96,16 @@ change `config/store.ts`; the controllers do not need to change.
   UVs (`surfaces.ts` → `metricBox`), so a plank or slate tile is the same real size everywhere.
 - **Procedural shapes**: pines and firs are stacked tiers of drooping, noise-warped branches
   with patchy snow on top (`utils/treeGeometry.ts`, 5 variants, instanced). Boulders are
-  displaced spheres with snow on their upward faces. Characters use lathed silhouettes,
-  noise-fluffed fur and beards, and glossy eyes (`components/Characters/shapes.ts`).
+  displaced spheres with snow on their upward faces.
+- **Sculpted characters and the sleigh**: each body piece (torso, head, arm, leg) is a signed
+  distance field. Its parts are smooth-unioned into one continuous surface, and noise in the
+  field gives fur, beards and snow real clumps. Marching cubes then meshes it inside Web Workers
+  (`components/Characters/sculpt/`), so the game never stalls; each piece appears as soon as it
+  is ready. Every surface region (velvet, fur, hair, skin, leather, knit, linen, lacquer, metal,
+  snow) wears its own scanned texture. The elves share one set of sculpts and get their outfit
+  colour as a material tint. To change a character, edit its recipe in `sculpt/figures.ts`.
 
 Texture and HDRI credits: [Poly Haven](https://polyhaven.com), CC0. Textures: `snow_02`,
 `bark_brown_02`, `brown_planks_05`, `red_slate_roof_tiles_01`, `cobblestone_floor_01`,
-`aerial_rocks_02`. HDRI: `kloppenheim_02`.
+`aerial_rocks_02`, `velour_velvet`, `wool_boucle`, `knitted_fleece`, `fabric_leather_02`,
+`rough_linen`. HDRI: `kloppenheim_02`. Ambient occlusion: [n8ao](https://github.com/N8python/n8ao).

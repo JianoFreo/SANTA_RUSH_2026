@@ -1,6 +1,7 @@
 // Physically based surfaces built from CC0 Poly Haven scans (public/textures).
 // Every geometry in the world uses metric UVs (1 UV unit = 1 metre), so a surface
 // is described by its real-world tile size and looks the same scale everywhere.
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
   BoxGeometry,
   Color,
@@ -98,16 +99,19 @@ export function ice(): MeshPhysicalMaterial {
 const boxes = new Map<string, BoxGeometry>();
 
 /**
- * Box with metric UVs. BoxGeometry maps 0..1 onto every face; this rescales each
- * face to its real size so tiled textures do not stretch.
+ * Box with softly bevelled edges and metric UVs. Real planks, posts and stones never
+ * have razor-sharp edges; the bevel catches light and kills the "toy brick" look.
+ * Each face's 0..1 UVs are rescaled to its real size so tiled textures do not stretch.
  */
 export function metricBox(w: number, h: number, d: number): BoxGeometry {
   const key = `${w}|${h}|${d}`;
   const cached = boxes.get(key);
   if (cached) return cached;
-  const g = new BoxGeometry(w, h, d);
+  const bevel = Math.min(0.06, Math.min(w, h, d) * 0.22);
+  const g = new RoundedBoxGeometry(w, h, d, 2, bevel);
   const uv = g.attributes.uv;
-  // faces in order: +x, -x, +y, -y, +z, -z; 4 vertices each
+  const index = g.index; // null when the geometry is non-indexed (groups are vertex ranges)
+  // faces in group order: +x, -x, +y, -y, +z, -z
   const faceSize: Array<[number, number]> = [
     [d, h],
     [d, h],
@@ -116,12 +120,15 @@ export function metricBox(w: number, h: number, d: number): BoxGeometry {
     [w, h],
     [w, h],
   ];
-  for (let f = 0; f < 6; f++) {
-    for (let v = 0; v < 4; v++) {
-      const i = f * 4 + v;
-      uv.setXY(i, uv.getX(i) * faceSize[f][0], uv.getY(i) * faceSize[f][1]);
+  const seen = new Set<number>();
+  g.groups.forEach((group, f) => {
+    for (let i = group.start; i < group.start + group.count; i++) {
+      const v = index ? index.getX(i) : i;
+      if (seen.has(v)) continue;
+      seen.add(v);
+      uv.setXY(v, uv.getX(v) * faceSize[f][0], uv.getY(v) * faceSize[f][1]);
     }
-  }
+  });
   uv.needsUpdate = true;
   boxes.set(key, g);
   return g;

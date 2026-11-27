@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { BoxGeometry, CylinderGeometry, InstancedMesh, MeshStandardMaterial, Object3D, SphereGeometry } from "three";
+import { CylinderGeometry, InstancedMesh, MeshStandardMaterial, Object3D, SphereGeometry } from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { lampPositions } from "../../../../utils/paths";
 import { heightAt } from "../../../../utils/terrain";
 
@@ -11,9 +12,9 @@ export default function Lamps() {
 
   const assets = useMemo(
     () => ({
-      postGeo: new CylinderGeometry(0.07, 0.1, 2.6, 6),
-      lightGeo: new BoxGeometry(0.34, 0.42, 0.34),
-      capGeo: new SphereGeometry(0.28, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+      postGeo: new CylinderGeometry(0.06, 0.1, 2.6, 16),
+      lightGeo: new RoundedBoxGeometry(0.34, 0.42, 0.34, 3, 0.06),
+      capGeo: new SphereGeometry(0.28, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2),
       postMat: new MeshStandardMaterial({ color: "#2a2a33", roughness: 0.5, metalness: 0.4 }),
       lightMat: new MeshStandardMaterial({ color: "#ffd88a", emissive: "#ffb347", emissiveIntensity: 3 }),
       capMat: new MeshStandardMaterial({ color: "#f4f8ff", roughness: 1 }),
