@@ -10,6 +10,7 @@ import Environment from "./WorldCanvas/Environment";
 import Terrain from "./WorldCanvas/Terrain";
 import Forest from "./WorldCanvas/Forest";
 import Lamps from "./WorldCanvas/Lamps";
+import Pavements from "./WorldCanvas/Pavements";
 import Landmarks from "./WorldCanvas/Landmarks";
 import Collectibles from "./WorldCanvas/Collectibles";
 import Villagers from "./WorldCanvas/Villagers";
@@ -106,6 +107,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
       <Suspense fallback={null}>
         <Environment runtime={runtime} high={high} deepSky />
         <Terrain />
+        <Pavements />
         <Forest trees={trees} runtime={runtime} />
         <Rocks rocks={rocks} />
         <SnowDrifts world={world} />
