@@ -31,4 +31,8 @@ export interface Runtime {
   camera: { yaw: number };
   villagers: Map<string, { x: number; z: number; heading: number }>;
   pendingPickups: Set<string>;
+  /** Where the sleigh is during the finale flight (the camera follows it). */
+  sleigh: { x: number; y: number; z: number; heading: number };
+  /** Trees (by forest index) between the camera and Santa; their canopies are hidden. */
+  occludedTrees: Set<number>;
 }
