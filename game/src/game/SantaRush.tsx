@@ -1,24 +1,36 @@
-// Shell: owns page state (?page=), data loading and every game action. The 3D world and
-// the HUD receive data and callbacks as props, as in TechCare's role shells.
+// Shell: owns page state (?page=), data loading, the realtime connection and every
+// game action. The 3D scenes and the HUDs receive data and callbacks as props, as in
+// TechCare's role shells.
+//
+//   title  -> sign up / play      queue  -> waiting for one of the 5 slots
+//   play   -> the village (walk, missions, board the sleigh, fly to the portal)
+//   city   -> the delivery night  summary -> results + leaderboard, back to the village
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { apiErrorMessage } from "../lib/axios";
-import { connectVillageStream } from "../services/village-sse/connectVillageStream";
+import { apiErrorMessage, apiStatus } from "../lib/axios";
+import { session } from "../lib/session";
+import { connectRealtime, type RealtimeConnection } from "../services/realtime/connectRealtime";
 import { groundAt } from "../utils/terrain";
 import { sfx } from "../utils/sfx";
 import type { DialogueAction, DialogueState, GamePage, Runtime, Toast } from "../interface/Game";
+import type { ServerMessage } from "../interface/Realtime";
 import type { Save } from "../interface/Save";
-import type { BoardEntry, Spawn, World } from "../interface/World";
-import { gameApi, saveSlot } from "./gameApi";
-import { allQuestsDone, openingDialogue } from "./dialogue";
+import type { BoardEntry, CityHouse, CityRun, LeaderboardRow, Spawn, World } from "../interface/World";
+import { gameApi } from "./gameApi";
+import { openingDialogue } from "./dialogue";
 import WorldCanvas, { type Quality } from "./components/World/WorldCanvas";
+import CityCanvas from "./components/City/CityCanvas";
+import CityHud from "./components/Hud/CityHud";
 import TitleScreen from "./pages/TitleScreen";
+import QueueScreen from "./pages/QueueScreen";
 import PlayScreen from "./pages/PlayScreen";
-import FinaleScreen from "./pages/FinaleScreen";
+import SummaryScreen from "./pages/SummaryScreen";
 import LoadingScreen from "./pages/LoadingScreen";
 
-const PAGES: GamePage[] = ["title", "play", "finale"];
+const PAGES: GamePage[] = ["title", "queue", "play", "city", "summary"];
 const AUTOSAVE_MS = 8000;
+const POSE_MS = 100;
+const SPOT_COOLDOWN_MS = 2500;
 
 function createRuntime(): Runtime {
   return {
@@ -28,8 +40,19 @@ function createRuntime(): Runtime {
     pendingPickups: new Set(),
     sleigh: { x: 44, y: 0, z: 26, heading: 0 },
     occludedTrees: new Set(),
+    flight: { x: 0, y: 0, z: 0, heading: 0, speed: 0 },
+    scene: "village",
+    mode: "walk",
+    remotes: new Map(),
+    serverOffset: 0,
   };
 }
+
+const KICK_REASONS: Record<string, string> = {
+  idle: "You were idle for a while, so your spot went to the next Santa in line.",
+  elsewhere: "You signed in from another tab or device.",
+  server: "The server restarted. Press Play to rejoin.",
+};
 
 export default function SantaRush() {
   const [params, setParams] = useSearchParams();
@@ -38,31 +61,44 @@ export default function SantaRush() {
   const setPage = useCallback((next: GamePage) => setParams({ page: next }, { replace: true }), [setParams]);
 
   const [world, setWorld] = useState<World | null>(null);
-  const [save, setSave] = useState<Save | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [username, setUsername] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [save, setSave] = useState<Save | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
+  const [lobby, setLobby] = useState<{ playing: number; queued: number; max: number } | null>(null);
+  const [queue, setQueue] = useState({ position: 0, playing: 0, max: 5 });
+  const [online, setOnline] = useState<string[]>([]);
   const [nearest, setNearest] = useState<string | null>(null);
+  const [nearSleigh, setNearSleigh] = useState(false);
   const [dialogue, setDialogue] = useState<DialogueState | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [board, setBoard] = useState<BoardEntry[]>([]);
   const [muted, setMuted] = useState(false);
-  const [quality, setQuality] = useState<Quality>(() =>
-    localStorage.getItem("santa-rush:quality") === "low" ? "low" : "high",
-  );
-  const toggleQuality = useCallback(() => {
-    setQuality((q) => {
-      const next = q === "high" ? "low" : "high";
-      localStorage.setItem("santa-rush:quality", next);
-      return next;
-    });
-  }, []);
+  const [quality, setQuality] = useState<Quality>(() => (localStorage.getItem("santa-rush:quality") === "low" ? "low" : "high"));
+  // flight + city
+  const [flightStart, setFlightStart] = useState<{ x: number; y: number; z: number; heading: number } | null>(null);
+  const [run, setRun] = useState<CityRun | null>(null);
+  const [target, setTarget] = useState<CityHouse | null>(null);
+  const [cityBusy, setCityBusy] = useState(false);
+  const [bustFlash, setBustFlash] = useState(0);
+  const [summary, setSummary] = useState<{ run: CityRun; returned: number } | null>(null);
 
   const runtime = useRef<Runtime>(createRuntime());
+  const conn = useRef<RealtimeConnection | null>(null);
+  const meId = useRef<string | null>(null);
   const chatIndex = useRef(new Map<string, number>());
-  const seenBoard = useRef<Set<string> | null>(null);
   const toastId = useRef(0);
   const saveRef = useRef<Save | null>(null);
   saveRef.current = save;
+  const runRef = useRef<CityRun | null>(null);
+  runRef.current = run;
+  const lastSpot = useRef(0);
+  const finishing = useRef(false);
+
+  const sleighSpot = useMemo(() => world?.landmarks.find((l) => l.type === "sleigh") ?? null, [world]);
 
   // ------------------------------------------------------------------ helpers
   const toast = useCallback((text: string, tone: Toast["tone"] = "info") => {
@@ -71,72 +107,216 @@ export default function SantaRush() {
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 4200);
   }, []);
 
-  const placePlayer = useCallback((s: Save) => {
+  const placePlayer = useCallback((x: number, z: number, heading: number) => {
     const p = runtime.current.player;
-    p.x = s.position.x;
-    p.z = s.position.z;
-    p.y = groundAt(p.x, p.z);
-    p.heading = s.position.heading;
-    runtime.current.camera.yaw = s.position.heading + Math.PI;
+    p.x = x;
+    p.z = z;
+    p.y = groundAt(x, z);
+    p.heading = heading;
+    runtime.current.camera.yaw = heading + Math.PI;
+    runtime.current.scene = "village";
+    runtime.current.mode = "walk";
+  }, []);
+
+  const refreshLeaderboard = useCallback(() => {
+    gameApi.getLeaderboard().then(setLeaderboard).catch(() => undefined);
   }, []);
 
   // ---------------------------------------------------------------- load data
   const loadData = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
-    const savedId = saveSlot.get();
-    const [worldResult, saveResult] = await Promise.allSettled([
-      gameApi.getWorld(),
-      savedId ? gameApi.getSave(savedId) : Promise.resolve(null),
-    ]);
-    if (worldResult.status === "fulfilled") setWorld(worldResult.value);
-    else setLoadError(apiErrorMessage(worldResult.reason, "Could not load the village"));
-
-    if (saveResult.status === "fulfilled" && saveResult.value) {
-      setSave(saveResult.value);
-      placePlayer(saveResult.value);
-    } else if (saveResult.status === "rejected") {
-      saveSlot.clear(); // stale id (server data reset): start fresh
+    const [w, lb, lo] = await Promise.allSettled([gameApi.getWorld(), gameApi.getLeaderboard(), gameApi.getLobby()]);
+    if (w.status === "fulfilled") setWorld(w.value);
+    else setLoadError(apiErrorMessage(w.reason, "Could not load the village"));
+    if (lb.status === "fulfilled") setLeaderboard(lb.value);
+    if (lo.status === "fulfilled") setLobby({ playing: lo.value.playing.length, queued: lo.value.queued, max: lo.value.max });
+    if (session.get()) {
+      try {
+        const me = await gameApi.me();
+        setUsername(me.username);
+      } catch (error) {
+        if (apiStatus(error) === 401 || apiStatus(error) === 404) session.clear();
+      }
     }
     setLoading(false);
-  }, [placePlayer]);
+  }, []);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  // A deep link to ?page=play without a save goes back to the title.
+  // Not connected (e.g. a refresh on ?page=city): back to the title.
   useEffect(() => {
-    if (!loading && !save && page !== "title") setPage("title");
-  }, [loading, save, page, setPage]);
+    if (!loading && !conn.current && page !== "title") setPage("title");
+  }, [loading, page, setPage]);
 
-  // --------------------------------------------------- workshop board (SSE)
+  // keep the lobby counter on the title fresh
   useEffect(() => {
-    if (!world) return;
-    return connectVillageStream(async () => {
-      try {
-        const entries = await gameApi.getBoard();
-        setBoard(entries);
-        if (seenBoard.current === null) {
-          seenBoard.current = new Set(entries.map((e) => e.entry_id));
-          return;
-        }
-        for (const entry of entries) {
-          if (seenBoard.current.has(entry.entry_id)) continue;
-          seenBoard.current.add(entry.entry_id);
-          if (entry.player_name !== saveRef.current?.player_name) {
-            toast(`Workshop board: ${entry.villager_name} finished ${entry.toy} with ${entry.player_name}`);
+    if (page !== "title") return;
+    const id = setInterval(() => {
+      gameApi
+        .getLobby()
+        .then((lo) => setLobby({ playing: lo.playing.length, queued: lo.queued, max: lo.max }))
+        .catch(() => undefined);
+    }, 5000);
+    return () => clearInterval(id);
+  }, [page]);
+
+  // ------------------------------------------------------------ enter world
+  const enterWorld = useCallback(async () => {
+    try {
+      const s = await gameApi.progress();
+      setSave(s);
+      gameApi.getBoard().then(setBoard).catch(() => undefined);
+      placePlayer(s.position.x, s.position.z, s.position.heading);
+      setFlightStart(null);
+      setRun(null);
+      setPage("play");
+      toast(`Welcome, Santa ${s.username}! Help the elves, then fly the gifts to the city.`);
+    } catch (error) {
+      toast(apiErrorMessage(error), "warning");
+    }
+  }, [placePlayer, setPage, toast]);
+
+  const disconnect = useCallback(() => {
+    conn.current?.close();
+    conn.current = null;
+    runtime.current.remotes.clear();
+    setOnline([]);
+  }, []);
+
+  const onMessage = useCallback(
+    (msg: ServerMessage) => {
+      const rt = runtime.current;
+      switch (msg.t) {
+        case "welcome":
+          meId.current = msg.you.player_id;
+          rt.serverOffset = msg.server_time - Date.now() / 1000;
+          setAuthBusy(false);
+          if (msg.status === "playing") void enterWorld();
+          else {
+            setQueue({ position: msg.position, playing: msg.max, max: msg.max });
+            setPage("queue");
           }
+          break;
+        case "queue":
+          setQueue({ position: msg.position, playing: msg.playing, max: msg.max });
+          break;
+        case "admitted":
+          sfx.quest();
+          void enterWorld();
+          break;
+        case "snapshot": {
+          rt.serverOffset = rt.serverOffset * 0.9 + (msg.server_time - Date.now() / 1000) * 0.1;
+          const seen = new Set<string>();
+          for (const p of msg.players) {
+            if (p.id === meId.current) continue;
+            seen.add(p.id);
+            const pose = { x: p.x, y: p.y, z: p.z, h: p.h, s: p.s };
+            const existing = rt.remotes.get(p.id);
+            if (existing) {
+              if (existing.scene !== p.scene) existing.current = { ...pose };
+              existing.target = pose;
+              existing.scene = p.scene;
+              existing.mode = p.mode;
+              existing.name = p.name;
+              existing.seen = Date.now();
+            } else {
+              rt.remotes.set(p.id, { id: p.id, name: p.name, scene: p.scene, mode: p.mode, target: pose, current: { ...pose }, seen: Date.now() });
+            }
+          }
+          for (const id of [...rt.remotes.keys()]) if (!seen.has(id)) rt.remotes.delete(id);
+          const names = msg.players.map((p) => p.name).sort();
+          setOnline((prev) => (prev.join("|") === names.join("|") ? prev : names));
+          break;
         }
-      } catch {
-        /* board is cosmetic; ignore */
+        case "event":
+          if (msg.text) toast(msg.text, msg.kind === "leaderboard" ? "success" : "info");
+          if (msg.kind === "leaderboard") refreshLeaderboard();
+          if (msg.kind === "board") gameApi.getBoard().then(setBoard).catch(() => undefined);
+          break;
+        case "kicked":
+          disconnect();
+          setAuthError(KICK_REASONS[msg.reason] ?? "Disconnected.");
+          setPage("title");
+          break;
+        case "error":
+          setAuthBusy(false);
+          setAuthError(msg.message);
+          session.clear();
+          setUsername(null);
+          disconnect();
+          setPage("title");
+          break;
       }
-    });
-  }, [world, toast]);
+    },
+    [enterWorld, disconnect, refreshLeaderboard, setPage, toast],
+  );
+
+  const play = useCallback(() => {
+    const token = session.get();
+    if (!token) return;
+    setAuthError(null);
+    setAuthBusy(true);
+    disconnect();
+    conn.current = connectRealtime(token, onMessage);
+  }, [disconnect, onMessage]);
+
+  const signUp = useCallback(
+    async (name: string) => {
+      setAuthBusy(true);
+      setAuthError(null);
+      try {
+        const res = await gameApi.signUp(name);
+        session.set(res.token);
+        setUsername(res.save.username);
+        play();
+      } catch (error) {
+        setAuthBusy(false);
+        setAuthError(apiErrorMessage(error));
+      }
+    },
+    [play],
+  );
+
+  const leaveToTitle = useCallback(() => {
+    disconnect();
+    setPage("title");
+  }, [disconnect, setPage]);
+
+  const signOut = useCallback(() => {
+    disconnect();
+    session.clear();
+    setUsername(null);
+    setSave(null);
+  }, [disconnect]);
+
+  useEffect(() => () => conn.current?.close(), []);
+
+  // ------------------------------------------------------- broadcast my pose
+  useEffect(() => {
+    if (page !== "play" && page !== "city") return;
+    const id = setInterval(() => {
+      const rt = runtime.current;
+      const p = rt.player;
+      conn.current?.send({
+        t: "pose",
+        x: +p.x.toFixed(2),
+        y: +p.y.toFixed(2),
+        z: +p.z.toFixed(2),
+        h: +p.heading.toFixed(3),
+        s: +p.speed.toFixed(2),
+        scene: page === "city" ? "city" : "village",
+        mode: rt.mode,
+      });
+    }, POSE_MS);
+    return () => clearInterval(id);
+  }, [page]);
 
   // ----------------------------------------------------------------- autosave
   useEffect(() => {
-    if (page !== "play" || !save) return;
+    if (page !== "play" || flightStart) return;
     let last = "";
     const timer = setInterval(() => {
       const p = runtime.current.player;
@@ -144,33 +324,25 @@ export default function SantaRush() {
       const key = JSON.stringify(position);
       if (key === last) return;
       last = key;
-      gameApi.updatePosition(save.save_id, position).catch(() => undefined);
+      gameApi.updatePosition(position).catch(() => undefined);
     }, AUTOSAVE_MS);
     return () => clearInterval(timer);
-  }, [page, save?.save_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page, flightStart]);
 
-  // ------------------------------------------------------------------ actions
-  const startNew = useCallback(
-    async (name: string) => {
-      try {
-        const created = await gameApi.createSave(name);
-        saveSlot.set(created.save_id);
-        setSave(created);
-        placePlayer(created);
-        setPage("play");
-        toast("Welcome to Evergleam Village. Talk to the elves to see who needs help.");
-      } catch (error) {
-        toast(apiErrorMessage(error), "warning");
-      }
-    },
-    [placePlayer, setPage, toast],
-  );
+  // standing by the parked sleigh?
+  useEffect(() => {
+    if (page !== "play" || flightStart || !sleighSpot) {
+      setNearSleigh(false);
+      return;
+    }
+    const id = setInterval(() => {
+      const p = runtime.current.player;
+      setNearSleigh(Math.hypot(p.x - sleighSpot.x, p.z - sleighSpot.z) < 5.5);
+    }, 250);
+    return () => clearInterval(id);
+  }, [page, flightStart, sleighSpot]);
 
-  const continueGame = useCallback(() => {
-    if (save) placePlayer(save);
-    setPage("play");
-  }, [save, placePlayer, setPage]);
-
+  // -------------------------------------------------------- village actions
   const villagerById = useCallback((id: string) => world?.villagers.find((v) => v.villager_id === id), [world]);
 
   const openDialogue = useCallback(
@@ -189,7 +361,6 @@ export default function SantaRush() {
       const villager = villagerById(dialogue.villager_id);
       if (!villager) return;
       const quest = world.quests.find((q) => q.quest_id === villager.quest_id);
-
       if (action === "close") {
         setDialogue(null);
         return;
@@ -201,36 +372,20 @@ export default function SantaRush() {
         setDialogue({ ...openingDialogue(world, villager, save), text: villager.lines[i % villager.lines.length] });
         return;
       }
-
       setDialogue({ ...dialogue, busy: true });
       try {
         if (action === "accept" && quest) {
-          const { save: next } = await gameApi.accept(save.save_id, quest.quest_id);
+          const { save: next } = await gameApi.accept(quest.quest_id);
           setSave(next);
           sfx.quest();
-          toast(`New task: ${quest.title}`, "info");
-          setDialogue({
-            villager_id: villager.villager_id,
-            text: `Thank you, Santa! ${quest.dialogue.active}`,
-            choices: [{ label: "On my way", action: "close" }],
-          });
+          toast(`New task: ${quest.title}`);
+          setDialogue({ villager_id: villager.villager_id, text: `Thank you, Santa! ${quest.dialogue.active}`, choices: [{ label: "On my way", action: "close" }] });
         } else if (action === "turn-in" && quest) {
-          const { save: next } = await gameApi.turnIn(save.save_id, quest.quest_id);
+          const { save: next } = await gameApi.turnIn(quest.quest_id);
           setSave(next);
           sfx.complete();
           toast(`${quest.reward_toy} added to the sack (+${quest.reward_gifts} gifts)`, "success");
-          if (allQuestsDone(world, next)) toast("The sack is full! Find Comet by the sleigh.", "success");
-          setDialogue({
-            villager_id: villager.villager_id,
-            text: quest.dialogue.complete,
-            choices: [{ label: "Wonderful", action: "close" }],
-          });
-        } else if (action === "launch") {
-          const { save: next } = await gameApi.launch(save.save_id);
-          setSave(next);
-          sfx.complete();
-          setDialogue(null);
-          setPage("finale");
+          setDialogue({ villager_id: villager.villager_id, text: quest.dialogue.complete, choices: [{ label: "Wonderful", action: "close" }] });
         }
       } catch (error) {
         sfx.error();
@@ -238,31 +393,27 @@ export default function SantaRush() {
         setDialogue((d) => (d ? { ...d, busy: false } : d));
       }
     },
-    [world, save, dialogue, villagerById, toast, setPage],
+    [world, save, dialogue, villagerById, toast],
   );
 
   const pickUp = useCallback(
     async (spawn: Spawn) => {
-      const current = saveRef.current;
-      if (!world || !current) return;
+      if (!world || !saveRef.current) return;
       const pending = runtime.current.pendingPickups;
       if (pending.has(spawn.spawn_id)) return;
       pending.add(spawn.spawn_id);
       try {
         const p = runtime.current.player;
-        const { save: next } = await gameApi.collect(current.save_id, spawn.spawn_id, p.x, p.z);
+        const { save: next } = await gameApi.collect(spawn.spawn_id, p.x, p.z);
         setSave(next);
         sfx.pickup();
         const item = world.items.find((i) => i.item_id === spawn.item_id);
         const quest = world.quests.find((q) => q.item_id === spawn.item_id);
         const have = next.inventory[spawn.item_id] ?? 0;
-        const status = quest ? next.quests[quest.quest_id] : undefined;
         const giver = quest ? villagerById(quest.giver_id) : undefined;
-        if (quest && status === "active") {
+        if (quest && next.quests[quest.quest_id] === "active") {
           toast(
-            have >= quest.required
-              ? `${item?.name}: ${have}/${quest.required}. Bring them to ${giver?.name}!`
-              : `${item?.name}: ${have}/${quest.required}`,
+            have >= quest.required ? `${item?.name}: ${have}/${quest.required}. Bring them to ${giver?.name}!` : `${item?.name}: ${have}/${quest.required}`,
             have >= quest.required ? "success" : "info",
           );
         } else {
@@ -272,17 +423,138 @@ export default function SantaRush() {
         pending.delete(spawn.spawn_id);
         toast(apiErrorMessage(error), "warning");
       } finally {
-        // keep it hidden while the save is the source of truth
         setTimeout(() => pending.delete(spawn.spawn_id), 1000);
       }
     },
     [world, toast, villagerById],
   );
 
+  const boardSleigh = useCallback(async () => {
+    if (!save || !sleighSpot) return;
+    if (save.gifts <= 0) {
+      toast("Your sack is empty. Help the elves make toys first.", "warning");
+      return;
+    }
+    try {
+      const res = await gameApi.startRun();
+      setSave(res.save);
+      setRun(res.run);
+      runtime.current.serverOffset = res.server_time - Date.now() / 1000;
+      setDialogue(null);
+      setFlightStart({ x: sleighSpot.x, y: groundAt(sleighSpot.x, sleighSpot.z) + 0.5, z: sleighSpot.z, heading: sleighSpot.rotation });
+      sfx.quest();
+      toast(`Up and away with ${res.run.gifts_taken} gifts! A portal has opened above the village.`, "success");
+    } catch (error) {
+      toast(apiErrorMessage(error), "warning");
+    }
+  }, [save, sleighSpot, toast]);
+
+  const onPortal = useCallback(() => {
+    sfx.complete();
+    runtime.current.scene = "city";
+    setFlightStart(null);
+    setTarget(null);
+    finishing.current = false;
+    setPage("city");
+    toast(`Welcome to ${world?.city.name}. Gold markers show chimneys waiting for gifts.`);
+  }, [setPage, toast, world]);
+
+  // ----------------------------------------------------------- city actions
+  const finishNight = useCallback(async () => {
+    const r = runRef.current;
+    if (!r || finishing.current) return;
+    finishing.current = true;
+    try {
+      const res = await gameApi.endRun(r.run_id);
+      setSave(res.save);
+      setLeaderboard(res.leaderboard);
+      setSummary({ run: res.run, returned: res.returned });
+      setRun(null);
+      setPage("summary");
+    } catch (error) {
+      finishing.current = false;
+      toast(apiErrorMessage(error), "warning");
+    }
+  }, [setPage, toast]);
+
+  const flashBust = useCallback(() => {
+    sfx.error();
+    setBustFlash(1);
+    setTimeout(() => setBustFlash(0), 700);
+  }, []);
+
+  const deliver = useCallback(async () => {
+    const r = runRef.current;
+    if (!r || !target || cityBusy) return;
+    setCityBusy(true);
+    try {
+      const p = runtime.current.player;
+      const res = await gameApi.deliver(r.run_id, target.house_id, p.x, p.y, p.z);
+      setRun(res.run);
+      if (res.result === "delivered") {
+        sfx.pickup();
+        toast(`Delivered to ${target.house_id}!`, "success");
+      } else {
+        flashBust();
+        toast(res.message, "warning");
+      }
+      if (res.run.status !== "active" || res.run.delivered >= res.run.gifts_taken) void finishNight();
+    } catch (error) {
+      toast(apiErrorMessage(error), "warning");
+    } finally {
+      setCityBusy(false);
+    }
+  }, [target, cityBusy, toast, flashBust, finishNight]);
+
+  const onSpotted = useCallback(
+    (towerId: string) => {
+      const r = runRef.current;
+      if (!r || Date.now() - lastSpot.current < SPOT_COOLDOWN_MS) return;
+      lastSpot.current = Date.now();
+      flashBust();
+      toast("Spotted by the night watch! Climb above the searchlights.", "warning");
+      gameApi
+        .busted(r.run_id, towerId)
+        .then((res) => {
+          setRun(res.run);
+          if (res.run.status !== "active") void finishNight();
+        })
+        .catch(() => undefined);
+    },
+    [flashBust, toast, finishNight],
+  );
+
+  // the night ends when the clock runs out
+  useEffect(() => {
+    if (page !== "city" || !run || !world) return;
+    const id = setInterval(() => {
+      const r = runRef.current;
+      if (r && (Date.now() - Date.parse(r.started_at)) / 1000 > world.city.night_seconds) {
+        toast("Dawn is breaking. Home to the village!");
+        void finishNight();
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [page, run, world, finishNight, toast]);
+
+  const backToVillage = useCallback(() => {
+    if (sleighSpot) placePlayer(sleighSpot.x - 4, sleighSpot.z + 2, sleighSpot.rotation + Math.PI / 2);
+    setSummary(null);
+    setPage("play");
+  }, [placePlayer, setPage, sleighSpot]);
+
+  // ------------------------------------------------------------------- misc
   const toggleMute = useCallback(() => {
     setMuted((m) => {
       sfx.setMuted(!m);
       return !m;
+    });
+  }, []);
+  const toggleQuality = useCallback(() => {
+    setQuality((q) => {
+      const next = q === "high" ? "low" : "high";
+      localStorage.setItem("santa-rush:quality", next);
+      return next;
     });
   }, []);
 
@@ -290,46 +562,102 @@ export default function SantaRush() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (page !== "play") return;
+      if (e.code === "KeyM") toggleMute();
+      if (page === "city") {
+        if (e.code === "KeyE" || e.code === "Enter") void deliver();
+        return;
+      }
+      if (page !== "play" || flightStart) return;
       if (dialogue) {
         if (e.code === "Escape") setDialogue(null);
         const n = Number(e.key);
         if (n >= 1 && n <= dialogue.choices.length) void choose(dialogue.choices[n - 1].action);
         return;
       }
-      if ((e.code === "KeyE" || e.code === "Enter") && nearest) openDialogue(nearest);
-      if (e.code === "KeyM") toggleMute();
+      if (e.code === "KeyE" || e.code === "Enter") {
+        if (nearSleigh) void boardSleigh();
+        else if (nearest) openDialogue(nearest);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [page, dialogue, nearest, choose, openDialogue, toggleMute]);
+  }, [page, flightStart, dialogue, nearest, nearSleigh, choose, openDialogue, toggleMute, deliver, boardSleigh]);
 
-  // Walking away ends the conversation.
+  // walking away ends the conversation
   useEffect(() => {
     if (dialogue && nearest !== dialogue.villager_id) setDialogue(null);
   }, [nearest, dialogue]);
 
   const nearestVillager = useMemo(() => (nearest ? villagerById(nearest) : undefined), [nearest, villagerById]);
+  const delivered = useMemo(() => new Set(run?.delivered_houses ?? []), [run?.delivered_houses]);
 
   // ------------------------------------------------------------------ render
   if (!world) return <LoadingScreen error={loadError} loading={loading} onRetry={loadData} />;
 
   return (
     <div className="relative h-full w-full select-none">
-      <WorldCanvas
-        world={world}
-        save={save}
-        runtime={runtime}
-        mode={page === "play" ? "play" : page === "finale" ? "finale" : "attract"}
-        locked={page !== "play" || !!dialogue}
-        talkingTo={dialogue?.villager_id ?? null}
-        onNearestChange={setNearest}
-        onPickup={pickUp}
-        quality={quality}
-      />
+      {page === "city" && run ? (
+        <>
+          <CityCanvas
+            city={world.city}
+            runtime={runtime}
+            delivered={delivered}
+            quality={quality}
+            locked={false}
+            sackFill={Math.min(1, (run.gifts_taken - run.delivered) / Math.max(1, run.gifts_taken))}
+            onTarget={setTarget}
+            onSpotted={onSpotted}
+          />
+          <CityHud
+            city={world.city}
+            run={run}
+            runtime={runtime}
+            target={target}
+            busy={cityBusy}
+            bustFlash={bustFlash}
+            toasts={toasts}
+            onDeliver={() => void deliver()}
+            onEnd={() => void finishNight()}
+          />
+        </>
+      ) : (
+        <WorldCanvas
+          world={world}
+          save={save}
+          runtime={runtime}
+          mode={page === "play" ? (flightStart ? "fly" : "play") : "attract"}
+          locked={page !== "play" || !!dialogue}
+          talkingTo={dialogue?.villager_id ?? null}
+          onNearestChange={setNearest}
+          onPickup={pickUp}
+          quality={quality}
+          flightStart={flightStart ?? undefined}
+          onPortal={onPortal}
+        />
+      )}
 
       {page === "title" && (
-        <TitleScreen world={world} save={save} onNew={startNew} onContinue={continueGame} />
+        <TitleScreen
+          world={world}
+          username={username}
+          lobby={lobby}
+          leaderboard={leaderboard}
+          busy={authBusy}
+          error={authError}
+          onSignUp={(n) => void signUp(n)}
+          onPlay={play}
+          onSignOut={signOut}
+        />
+      )}
+      {page === "queue" && username && (
+        <QueueScreen
+          username={username}
+          position={queue.position}
+          playing={queue.playing}
+          max={queue.max}
+          leaderboard={leaderboard}
+          onLeave={leaveToTitle}
+        />
       )}
       {page === "play" && save && (
         <PlayScreen
@@ -346,10 +674,14 @@ export default function SantaRush() {
           onToggleMute={toggleMute}
           quality={quality}
           onToggleQuality={toggleQuality}
+          nearSleigh={nearSleigh}
+          flying={!!flightStart}
+          onBoard={() => void boardSleigh()}
+          online={online}
         />
       )}
-      {page === "finale" && save && (
-        <FinaleScreen world={world} save={save} onContinue={() => setPage("play")} />
+      {page === "summary" && summary && save && (
+        <SummaryScreen username={save.username} run={summary.run} returned={summary.returned} leaderboard={leaderboard} onBack={backToVillage} />
       )}
     </div>
   );
