@@ -7,6 +7,7 @@ import type { FlightStart, Runtime } from "../../../interface/Game";
 import type { City, CityHouse } from "../../../interface/World";
 import { buildCityIndex, ladderOf, SPOT_CEILING, SPOT_RADIUS, towerSpot } from "../../../utils/city";
 import Cars from "./CityCanvas/Cars";
+import CityDetails from "./CityCanvas/CityDetails";
 import Environment from "../World/WorldCanvas/Environment";
 import Snowfall from "../World/WorldCanvas/Snowfall";
 import PostFX from "../World/WorldCanvas/PostFX";
@@ -76,6 +77,7 @@ export default function CityCanvas(props: Props) {
         <CityHouses houses={city.houses} delivered={delivered} runtime={runtime} markers={deliveries} />
         <Watchtowers towers={city.towers} runtime={runtime} />
         <Cars city={city} />
+        <CityDetails city={city} />
         <Portal open at={city.portal} />
         <RemotePlayers runtime={runtime} scene="city" />
         <GiftDrops runtime={runtime} index={index} delivered={delivered} sight={deliveries} onHit={onHit} onMiss={onMiss} />

@@ -1,13 +1,12 @@
-// Night traffic: cars driving both ways down every street, on the right, with
-// headlights and tail lights. Each lane has one speed so cars never pile into each
-// other; they wrap around at the edge of town. Positions are published in `liveCars`
-// so Santa on foot gets shoved out of the way instead of walking through them.
+// Parked cars: one in front of many garages, and a scatter along the kerbs, all
+// dusted with snow. They're solid for Santa on foot (the walker reads `liveCars`).
+// Deterministic, so every player sees the same cars in the same places.
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
-import { BoxGeometry, Color, CylinderGeometry, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, type BufferGeometry } from "three";
+import { BoxGeometry, Color, CylinderGeometry, InstancedMesh, MeshStandardMaterial, Object3D, type BufferGeometry } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { City } from "../../../../interface/World";
+import type { City, CityHouse } from "../../../../interface/World";
 import { mulberry32 } from "../../../../utils/random";
+import { snowCover } from "../../World/surfaces";
 
 /** Half-extents of a car (m): sideways, lengthways. */
 export const CAR_HALF = { w: 1.0, l: 2.2 };
@@ -15,22 +14,63 @@ export const CAR_HALF = { w: 1.0, l: 2.2 };
 export interface LiveCar {
   x: number;
   z: number;
-  /** Driving direction (unit vector). */
+  /** Which way the car points (unit vector). */
   dx: number;
   dz: number;
 }
-/** Where every car is this frame (read by the walker). */
+/** Every parked car (read by the walker to keep Santa out of them). */
 export const liveCars: LiveCar[] = [];
 
-const COLORS = ["#b8322a", "#2f5d9e", "#e8e2d4", "#3c3f46", "#2f7a4d", "#c9a227", "#7a2f6b", "#9aa3ad"];
+const COLORS = ["#b8322a", "#2f5d9e", "#e8e2d4", "#3c3f46", "#2f7a4d", "#c9a227", "#7a2f6b", "#9aa3ad", "#1f2a3a"];
 
-interface Lane {
-  /** Fixed coordinate (z for east-west lanes, x for north-south). */
-  at: number;
-  alongX: boolean;
-  dir: 1 | -1;
-  speed: number;
-  cars: number[];
+/** Local point on a house's front -> world. */
+function fromHouse(h: CityHouse, lx: number, lz: number) {
+  const cos = Math.cos(h.rotation);
+  const sin = Math.sin(h.rotation);
+  return { x: h.x + lx * cos + lz * sin, z: h.z - lx * sin + lz * cos };
+}
+
+/** Where the garage (and its driveway car) sits on a house's front. */
+export function garageOf(h: CityHouse) {
+  const lx = h.width * 0.4;
+  return { lx, ...fromHouse(h, lx, h.depth / 2 + 2.8) };
+}
+
+/** Does this house have a car in the driveway? (deterministic) */
+export const hasDrivewayCar = (_h: CityHouse, i: number) => mulberry32(9000 + i)() < 0.65;
+
+export function parkedCars(city: City): LiveCar[] {
+  const out: LiveCar[] = [];
+  city.houses.forEach((h, i) => {
+    if (!hasDrivewayCar(h, i)) return;
+    const g = garageOf(h);
+    // nose toward the garage door
+    out.push({ x: g.x, z: g.z, dx: -Math.sin(h.rotation), dz: -Math.cos(h.rotation) });
+  });
+
+  // kerbside parking along both sides of every street, clear of corners and driveways
+  const { blocks, block, street } = city.grid;
+  const half = (blocks * block) / 2;
+  const rand = mulberry32(4242);
+  const kerb = street / 2 - 1.4;
+  for (let i = 0; i <= blocks; i++) {
+    const c = -half + i * block;
+    for (let a = -half; a <= half; a += 7) {
+      const toCorner = Math.abs(((a + half) % block) - block / 2);
+      if (toCorner > block / 2 - 12) continue; // keep intersections clear
+      for (const side of [-1, 1]) {
+        if (rand() > 0.22) continue;
+        for (const alongX of [true, false]) {
+          const x = alongX ? a : c + side * kerb;
+          const z = alongX ? c + side * kerb : a;
+          if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 6.5)) continue;
+          const dir = rand() < 0.5 ? 1 : -1;
+          out.push({ x, z, dx: alongX ? dir : 0, dz: alongX ? 0 : dir });
+        }
+      }
+    }
+  }
+  return out;
 }
 
 function merged(parts: BufferGeometry[]) {
@@ -38,37 +78,30 @@ function merged(parts: BufferGeometry[]) {
 }
 
 export default function Cars({ city }: { city: City }) {
-  const { blocks, block, street } = city.grid;
-  const half = (blocks * block) / 2;
-  const span = blocks * block + street; // a lane runs the full length of town
-  const laneOffset = street * 0.25;
-
-  const lanes = useMemo(() => {
-    const rand = mulberry32(1224);
-    const out: Lane[] = [];
-    for (let i = 0; i <= blocks; i++) {
-      const c = -half + i * block;
-      // right-hand traffic: heading +x keeps to +z, heading +z keeps to -x
-      for (const [alongX, dir, at] of [
-        [true, 1, c + laneOffset],
-        [true, -1, c - laneOffset],
-        [false, 1, c - laneOffset],
-        [false, -1, c + laneOffset],
-      ] as Array<[boolean, 1 | -1, number]>) {
-        const n = 1 + Math.floor(rand() * 2.4);
-        const start = rand() * span;
-        out.push({ at, alongX, dir, speed: 7 + rand() * 7, cars: Array.from({ length: n }, (_, k) => (start + (span / n) * k) % span) });
-      }
-    }
-    return out;
-  }, [blocks, block, half, span, laneOffset]);
-  const count = lanes.reduce((n, l) => n + l.cars.length, 0);
+  const cars = useMemo(() => {
+    const list = parkedCars(city);
+    liveCars.length = 0;
+    liveCars.push(...list);
+    return list;
+  }, [city]);
 
   const assets = useMemo(() => {
     const body = new BoxGeometry(CAR_HALF.w * 2, 0.75, CAR_HALF.l * 2);
     body.translate(0, 0.7, 0);
     const cabin = new BoxGeometry(CAR_HALF.w * 1.8, 0.65, CAR_HALF.l * 1.05);
     cabin.translate(0, 1.38, -0.25);
+    const snow = merged([
+      (() => {
+        const g = new BoxGeometry(CAR_HALF.w * 1.75, 0.14, CAR_HALF.l * 1.0);
+        g.translate(0, 1.77, -0.25);
+        return g;
+      })(),
+      (() => {
+        const g = new BoxGeometry(CAR_HALF.w * 1.9, 0.1, 0.9);
+        g.translate(0, 1.12, CAR_HALF.l - 0.5);
+        return g;
+      })(),
+    ]);
     const wheels = merged(
       [-1, 1].flatMap((sx) =>
         [-1, 1].map((sz) => {
@@ -79,83 +112,56 @@ export default function Cars({ city }: { city: City }) {
         }),
       ),
     );
-    const heads = merged(
-      [-0.62, 0.62].map((x) => {
-        const g = new BoxGeometry(0.42, 0.2, 0.05);
-        g.translate(x, 0.82, CAR_HALF.l + 0.01);
-        return g;
-      }),
-    );
-    const tails = merged(
-      [-0.65, 0.65].map((x) => {
-        const g = new BoxGeometry(0.36, 0.16, 0.05);
-        g.translate(x, 0.85, -CAR_HALF.l - 0.01);
-        return g;
+    const lights = merged(
+      [-0.62, 0.62].flatMap((x) => {
+        const head = new BoxGeometry(0.42, 0.2, 0.05);
+        head.translate(x, 0.82, CAR_HALF.l + 0.01);
+        const tail = new BoxGeometry(0.36, 0.16, 0.05);
+        tail.translate(x, 0.85, -CAR_HALF.l - 0.01);
+        return [head, tail];
       }),
     );
     return {
       body,
       cabin,
+      snow,
       wheels,
-      heads,
-      tails,
+      lights,
       paint: new MeshStandardMaterial({ roughness: 0.35, metalness: 0.4 }),
       glass: new MeshStandardMaterial({ color: "#1b2433", roughness: 0.15, metalness: 0.6 }),
       rubber: new MeshStandardMaterial({ color: "#151515", roughness: 0.9 }),
-      headMat: new MeshBasicMaterial({ color: "#fff2c4", toneMapped: false }),
-      tailMat: new MeshBasicMaterial({ color: "#ff2a2a", toneMapped: false }),
+      lamp: new MeshStandardMaterial({ color: "#d8d2c4", roughness: 0.3 }),
     };
   }, []);
 
-  const refs = {
-    body: useRef<InstancedMesh>(null),
-    cabin: useRef<InstancedMesh>(null),
-    wheels: useRef<InstancedMesh>(null),
-    heads: useRef<InstancedMesh>(null),
-    tails: useRef<InstancedMesh>(null),
-  };
+  const refs = [useRef<InstancedMesh>(null), useRef<InstancedMesh>(null), useRef<InstancedMesh>(null), useRef<InstancedMesh>(null), useRef<InstancedMesh>(null)];
 
   useLayoutEffect(() => {
-    const mesh = refs.body.current;
-    if (!mesh) return;
+    const o = new Object3D();
     const rand = mulberry32(77);
     const c = new Color();
-    for (let i = 0; i < count; i++) mesh.setColorAt(i, c.set(COLORS[Math.floor(rand() * COLORS.length)]));
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const o = useMemo(() => new Object3D(), []);
-  useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.05);
-    let i = 0;
-    liveCars.length = 0;
-    for (const lane of lanes) {
-      for (let k = 0; k < lane.cars.length; k++) {
-        lane.cars[k] = (lane.cars[k] + lane.speed * dt) % span;
-        const along = -span / 2 + lane.cars[k];
-        const pos = lane.dir * along;
-        const x = lane.alongX ? pos : lane.at;
-        const z = lane.alongX ? lane.at : pos;
-        const dx = lane.alongX ? lane.dir : 0;
-        const dz = lane.alongX ? 0 : lane.dir;
-        liveCars.push({ x, z, dx, dz });
-        o.position.set(x, 0, z);
-        o.rotation.set(0, Math.atan2(dx, dz), 0);
-        o.updateMatrix();
-        for (const r of Object.values(refs)) r.current?.setMatrixAt(i, o.matrix);
-        i++;
-      }
+    cars.forEach((car, i) => {
+      o.position.set(car.x, 0.02, car.z);
+      o.rotation.set(0, Math.atan2(car.dx, car.dz), 0);
+      o.updateMatrix();
+      for (const r of refs) r.current?.setMatrixAt(i, o.matrix);
+      refs[0].current?.setColorAt(i, c.set(COLORS[Math.floor(rand() * COLORS.length)]));
+    });
+    for (const r of refs) {
+      if (!r.current) continue;
+      r.current.instanceMatrix.needsUpdate = true;
+      if (r.current.instanceColor) r.current.instanceColor.needsUpdate = true;
+      r.current.computeBoundingSphere();
     }
-    for (const r of Object.values(refs)) if (r.current) r.current.instanceMatrix.needsUpdate = true;
-  });
+  }, [cars]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <group>
-      <instancedMesh ref={refs.body} args={[assets.body, assets.paint, count]} castShadow frustumCulled={false} />
-      <instancedMesh ref={refs.cabin} args={[assets.cabin, assets.glass, count]} frustumCulled={false} />
-      <instancedMesh ref={refs.wheels} args={[assets.wheels, assets.rubber, count]} frustumCulled={false} />
-      <instancedMesh ref={refs.heads} args={[assets.heads, assets.headMat, count]} frustumCulled={false} />
-      <instancedMesh ref={refs.tails} args={[assets.tails, assets.tailMat, count]} frustumCulled={false} />
+      <instancedMesh ref={refs[0]} args={[assets.body, assets.paint, cars.length]} castShadow receiveShadow />
+      <instancedMesh ref={refs[1]} args={[assets.cabin, assets.glass, cars.length]} />
+      <instancedMesh ref={refs[2]} args={[assets.snow, snowCover(), cars.length]} />
+      <instancedMesh ref={refs[3]} args={[assets.wheels, assets.rubber, cars.length]} />
+      <instancedMesh ref={refs[4]} args={[assets.lights, assets.lamp, cars.length]} />
     </group>
   );
 }

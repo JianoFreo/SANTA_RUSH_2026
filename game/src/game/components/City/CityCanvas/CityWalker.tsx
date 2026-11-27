@@ -305,7 +305,7 @@ export default function CityWalker(props: Props) {
         p.y = ground;
       }
 
-      // cars shove Santa aside (and honk, in spirit)
+      // parked cars are solid: slide around them
       if (p.y < 1.8) {
         for (const c of liveCars) {
           const ox = p.x - c.x;
@@ -314,13 +314,20 @@ export default function CityWalker(props: Props) {
           const along = ox * c.dx + oz * c.dz;
           const side = ox * c.dz - oz * c.dx;
           const reachW = CAR_HALF.w + 0.6;
-          if (Math.abs(along) < CAR_HALF.l + 0.6 && Math.abs(side) < reachW) {
-            const sign = side >= 0 ? 1 : -1;
-            const push = sign * reachW - side;
-            p.x += c.dz * push;
-            p.z -= c.dx * push;
-            v.x = c.dz * sign * 5 + c.dx * 3;
-            v.z = -c.dx * sign * 5 + c.dz * 3;
+          const reachL = CAR_HALF.l + 0.6;
+          const overW = reachW - Math.abs(side);
+          const overL = reachL - Math.abs(along);
+          if (overW > 0 && overL > 0) {
+            // push out the shorter way (off the side or off the bumper)
+            if (overW < overL) {
+              const push = (side >= 0 ? 1 : -1) * overW;
+              p.x += c.dz * push;
+              p.z -= c.dx * push;
+            } else {
+              const push = (along >= 0 ? 1 : -1) * overL;
+              p.x += c.dx * push;
+              p.z += c.dz * push;
+            }
           }
         }
       }
