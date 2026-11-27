@@ -4,15 +4,15 @@
 import type { City, CityHouse, CityWatchtower } from "../types/world.types.js";
 import { mulberry32 } from "../utils/random.js";
 
-const BLOCKS = 8; // 8 x 8 blocks
-const BLOCK = 34; // block size incl. street (m)
-const STREET = 12;
+const BLOCKS = 10; // 10 x 10 blocks
+const BLOCK = 60; // block size incl. street (m)
+const STREET = 16;
 /** The four middle blocks are a park with the main watchtower. */
 const PARK: Array<[number, number]> = [
-  [3, 3],
-  [3, 4],
-  [4, 3],
   [4, 4],
+  [4, 5],
+  [5, 4],
+  [5, 5],
 ];
 
 const WALLS = ["#d9c9a8", "#c9b39a", "#e3d2c2", "#b7a58c", "#d6c3b0", "#a88f7a", "#cfc6b8", "#bfae9a", "#e0d6c4"];
@@ -32,16 +32,17 @@ function buildCity(): City {
       // 2 x 2 plots per block, some left empty (gardens) so the skyline breathes
       for (let px = 0; px < 2; px++) {
         for (let pz = 0; pz < 2; pz++) {
-          if (rand() < 0.12) continue;
+          if (rand() < 0.1) continue;
           const plot = inner / 2;
-          const width = 6 + rand() * 3.5;
-          const depth = 6 + rand() * 3;
-          const x = x0 + plot * px + plot / 2 + (rand() - 0.5) * 1.5;
-          const z = z0 + plot * pz + plot / 2 + (rand() - 0.5) * 1.5;
+          // big houses: long enough to land a sleigh on, wide enough to walk around up there
+          const width = 13 + rand() * 5;
+          const depth = 11 + rand() * 4;
+          const x = x0 + plot * px + plot / 2 + (rand() - 0.5) * 2;
+          const z = z0 + plot * pz + plot / 2 + (rand() - 0.5) * 2;
           // taller houses toward the middle of town
           const central = 1 - Math.min(1, Math.hypot(x, z) / half);
-          const height = 5 + rand() * 4 + central * 5;
-          const roof: CityHouse["roof"] = rand() < 0.7 ? "gable" : "flat";
+          const height = 7 + rand() * 5 + central * 7;
+          const roof: CityHouse["roof"] = rand() < 0.55 ? "gable" : "flat";
           const rotation = (rand() < 0.5 ? 0 : Math.PI / 2) + (rand() - 0.5) * 0.12;
           // chimney sits on one roof slope, off-centre
           const cx = (rand() - 0.5) * width * 0.5;
@@ -76,26 +77,30 @@ function buildCity(): City {
   // street intersections sit at -half + i * BLOCK
   const at = (i: number) => -half + i * BLOCK;
   const towers: CityWatchtower[] = [
-    { tower_id: "T-1", x: 0, z: 0, height: 32, phase: 0, speed: 0.4, reach: 80 },
-    { tower_id: "T-2", x: at(2), z: at(2), height: 22, phase: 2.1, speed: -0.55, reach: 45 },
-    { tower_id: "T-3", x: at(6), z: at(6), height: 22, phase: 4.2, speed: 0.5, reach: 45 },
-    { tower_id: "T-4", x: at(6), z: at(2), height: 22, phase: 1.1, speed: -0.45, reach: 45 },
-    { tower_id: "T-5", x: at(2), z: at(6), height: 22, phase: 3.3, speed: 0.6, reach: 45 },
+    { tower_id: "T-1", x: 0, z: 0, height: 36, phase: 0, speed: 0.35, reach: 110 },
+    { tower_id: "T-2", x: at(2), z: at(2), height: 24, phase: 2.1, speed: -0.5, reach: 60 },
+    { tower_id: "T-3", x: at(8), z: at(8), height: 24, phase: 4.2, speed: 0.45, reach: 60 },
+    { tower_id: "T-4", x: at(8), z: at(2), height: 24, phase: 1.1, speed: -0.4, reach: 60 },
+    { tower_id: "T-5", x: at(2), z: at(8), height: 24, phase: 3.3, speed: 0.55, reach: 60 },
+    { tower_id: "T-6", x: at(5), z: at(1), height: 22, phase: 0.7, speed: 0.5, reach: 50 },
+    { tower_id: "T-7", x: at(5), z: at(9), height: 22, phase: 2.8, speed: -0.5, reach: 50 },
+    { tower_id: "T-8", x: at(1), z: at(5), height: 22, phase: 5.0, speed: 0.45, reach: 50 },
+    { tower_id: "T-9", x: at(9), z: at(5), height: 22, phase: 3.9, speed: -0.45, reach: 50 },
   ];
 
-  const runwayZ = half + 45;
+  const runwayZ = half + 55;
   return {
     name: "Hollyhock City",
     size: BLOCKS * BLOCK,
     grid: { blocks: BLOCKS, block: BLOCK, street: STREET, park: PARK },
-    bounds: half + 200,
-    night_seconds: 300,
+    bounds: half + 260,
+    night_seconds: 420,
     max_busts: 3,
     // arrive through the portal high over the southern outskirts, heading north
-    spawn: { x: 0, y: 60, z: half + 140 },
-    runway: { x1: -110, x2: 110, z: runwayZ, width: 18 },
+    spawn: { x: 0, y: 70, z: half + 190 },
+    runway: { x1: -170, x2: 170, z: runwayZ, width: 20 },
     // the way home: a portal in the sky beyond the north edge
-    portal: { x: 0, y: 60, z: -(half + 60), radius: 12 },
+    portal: { x: 0, y: 70, z: -(half + 90), radius: 13 },
     houses,
     towers,
   };

@@ -47,7 +47,7 @@ export default function CityCanvas(props: Props) {
       shadows="percentage"
       flat={high}
       dpr={high ? [1, 1.75] : [0.75, 1]}
-      camera={{ fov: 60, near: 0.1, far: 900, position: [0, 60, 220] }}
+      camera={{ fov: 60, near: 0.1, far: 1400, position: [0, 60, 400] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       className="absolute inset-0 touch-none"
     >

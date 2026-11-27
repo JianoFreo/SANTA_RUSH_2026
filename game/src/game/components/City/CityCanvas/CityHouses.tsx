@@ -22,7 +22,7 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Runtime } from "../../../../interface/Game";
 import type { CityHouse } from "../../../../interface/World";
-import { kidsAwake, roofRise } from "../../../../utils/city";
+import { CHIMNEY_HALF, kidsAwake, roofRise } from "../../../../utils/city";
 import { metricBox, snowCover, stone, surface } from "../../World/surfaces";
 
 const LIT = new Color("#ffcf7a");
@@ -98,7 +98,7 @@ function bake(houses: CityHouse[]): Baked {
 
     stoneParts.push(place(box(w + 0.3, 0.6, d + 0.3), 0, 0.2, 0));
     walls.push(place(colorize(box(w, h, d), hs.wall_color), 0, h / 2 + 0.3, 0));
-    walls.push(place(colorize(box(1.3, 2.3, 0.15), hs.roof_color), w * 0.2, 1.45, d / 2 + 0.05));
+    walls.push(place(colorize(box(1.6, 2.6, 0.15), hs.roof_color), w * 0.2, 1.6, d / 2 + 0.05));
 
     const rise = roofRise(hs);
     if (hs.roof === "gable") {
@@ -111,10 +111,10 @@ function bake(houses: CityHouse[]): Baked {
 
     // chimney in world space, so its top matches the server's numbers exactly
     const chimneyH = hs.chimney.top - h;
-    const chimney = box(1.1, chimneyH, 1.1);
+    const chimney = box(CHIMNEY_HALF * 2, chimneyH, CHIMNEY_HALF * 2);
     chimney.translate(hs.chimney.x, h + chimneyH / 2, hs.chimney.z);
     stoneParts.push(chimney);
-    const hole = new PlaneGeometry(0.8, 0.8).toNonIndexed();
+    const hole = new PlaneGeometry(CHIMNEY_HALF * 1.5, CHIMNEY_HALF * 1.5).toNonIndexed();
     hole.rotateX(-Math.PI / 2);
     hole.translate(hs.chimney.x, hs.chimney.top + 0.02, hs.chimney.z);
     openings.push(hole);

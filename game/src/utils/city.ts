@@ -17,6 +17,9 @@ export function towerSpot(tower: CityWatchtower, t: number): { x: number; z: num
   return { x: tower.x + Math.cos(angle) * dist, z: tower.z + Math.sin(angle) * dist, angle };
 }
 
+/** Half the chimney stack's width (m). */
+export const CHIMNEY_HALF = 0.85;
+
 /** Gable rise used by both the renderer and the flight floor. */
 export function roofRise(house: CityHouse): number {
   return house.roof === "gable" ? Math.min(house.width, house.depth) * 0.35 : 0.3;
@@ -28,7 +31,7 @@ export function cityFloorAt(houses: CityHouse[], x: number, z: number): number {
   for (const h of houses) {
     const dx = x - h.x;
     const dz = z - h.z;
-    if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue;
+    if (Math.abs(dx) > 13 || Math.abs(dz) > 13) continue;
     const cos = Math.cos(h.rotation);
     const sin = Math.sin(h.rotation);
     const lx = dx * cos - dz * sin;
@@ -39,7 +42,7 @@ export function cityFloorAt(houses: CityHouse[], x: number, z: number): number {
       const rise = h.roof === "gable" ? roofRise(h) * (1 - Math.min(1, Math.abs(lz) / (h.depth / 2))) : roofRise(h);
       top = Math.max(top, h.height + rise);
     }
-    if (Math.hypot(x - h.chimney.x, z - h.chimney.z) < 0.9) top = Math.max(top, h.chimney.top);
+    if (Math.hypot(x - h.chimney.x, z - h.chimney.z) < CHIMNEY_HALF + 0.2) top = Math.max(top, h.chimney.top);
   }
   return top;
 }
@@ -61,7 +64,7 @@ export function chimneyInReach(houses: CityHouse[], delivered: Set<string>, p: {
 }
 
 // ---------------------------------------------------------------- fast lookups
-const CELL = 16;
+const CELL = 20;
 
 export interface CityIndex {
   /** Highest solid surface under (x, z): street, roof or chimney top. */
