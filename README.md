@@ -10,6 +10,8 @@
   <a href="https://santa-rush-evergleam.onrender.com/">
     <img src="https://img.shields.io/badge/▶_PLAY_IT_LIVE_HERE!!!-2E8B57?style=for-the-badge" alt="Play Live" />
   </a>
+  <br />
+  <strong>Share the link with your friends so you can play together!</strong>
 </p>
 
 <p align="center">
