@@ -13,21 +13,23 @@ function inFrontOf(x: number, z: number, dist: number) {
 }
 
 // ---------------------------------------------------------------- landmarks
+// Stalls are deliberately off-grid: a market grows, it is not laid out with a ruler.
 const STATIONS = [
-  { id: "ST-CARPENTRY", name: "Carpentry Bench", x: -20, z: -14, variant: "carpentry" },
-  { id: "ST-PAINT", name: "Paint Pavilion", x: 20, z: -14, variant: "paint" },
-  { id: "ST-WRAPPING", name: "Wrapping Tent", x: -20, z: 14, variant: "wrapping" },
-  { id: "ST-CANDY", name: "Candy Kitchen", x: 20, z: 14, variant: "candy" },
+  { id: "ST-CARPENTRY", name: "Carpentry Bench", x: -21.5, z: -12.6, variant: "carpentry", skew: 0.18 },
+  { id: "ST-PAINT", name: "Paint Pavilion", x: 19.2, z: -15.4, variant: "paint", skew: -0.12 },
+  { id: "ST-WRAPPING", name: "Wrapping Tent", x: -18.6, z: 15.6, variant: "wrapping", skew: -0.2 },
+  { id: "ST-CANDY", name: "Candy Kitchen", x: 22.4, z: 12.2, variant: "candy", skew: 0.1 },
 ] as const;
 
-const COTTAGE_SPOTS: Array<[number, number, string]> = [
-  [-46, 4, "#b5452f"],
-  [-30, 38, "#2f6b4f"],
-  [8, 46, "#3f5a9c"],
-  [34, 40, "#8a3b6e"],
-  [56, -24, "#b5452f"],
-  [30, -52, "#2f6b4f"],
-  [-28, -54, "#3f5a9c"],
+// [x, z, roof colour, turn away from the plaza (rad), size]
+const COTTAGE_SPOTS: Array<[number, number, string, number, number]> = [
+  [-46, 4, "#b5452f", 0.15, 1.05],
+  [-31, 39, "#2f6b4f", -0.22, 0.92],
+  [7, 47, "#3f5a9c", 0.08, 1.08],
+  [35, 39, "#8a3b6e", -0.12, 0.95],
+  [56, -23, "#b5452f", 0.25, 1.0],
+  [31, -53, "#2f6b4f", -0.05, 1.06],
+  [-28, -55, "#3f5a9c", 0.18, 0.9],
 ];
 
 export const landmarks: Landmark[] = [
@@ -55,7 +57,7 @@ export const landmarks: Landmark[] = [
     name: s.name,
     x: s.x,
     z: s.z,
-    rotation: facing(s.x, s.z),
+    rotation: facing(s.x, s.z) + s.skew,
     collider: { shape: "box", width: 6, depth: 3 },
     variant: s.variant,
   })),
@@ -70,16 +72,16 @@ export const landmarks: Landmark[] = [
     variant: "#a8322a",
     size: 1.35,
   },
-  ...COTTAGE_SPOTS.map<Landmark>(([x, z, roof], i) => ({
+  ...COTTAGE_SPOTS.map<Landmark>(([x, z, roof, turn, size], i) => ({
     landmark_id: `L-COTTAGE-${i + 1}`,
     type: "cottage",
     name: "Elf Cottage",
     x,
     z,
-    rotation: facing(x, z),
-    collider: { shape: "box", width: 8, depth: 7 },
+    rotation: facing(x, z) + turn,
+    collider: { shape: "box", width: 8 * size, depth: 7 * size },
     variant: roof,
-    size: 1,
+    size,
   })),
   {
     landmark_id: "L-STABLE",

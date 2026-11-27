@@ -68,6 +68,19 @@ function Icicles({ length, span, seed }: { length: number; span: number; seed: n
   return <instancedMesh ref={ref} args={[icicleGeo, ice(), spots.length]} />;
 }
 
+/** Bow a roof down in the middle of its ridge; the eaves stay put. */
+function sagRidge(g: ExtrudeGeometry, length: number, height: number, sag: number) {
+  if (!sag) return;
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = Math.min(1, Math.abs((2 * pos.getX(i)) / length));
+    const up = Math.max(0, pos.getY(i)) / height;
+    pos.setY(i, pos.getY(i) - sag * (1 - u * u) * up);
+  }
+  pos.needsUpdate = true;
+  g.computeVertexNormals();
+}
+
 /** Triangular prism roof with slate relief, a snow blanket and icicles. Ridge runs along X. */
 export function Roof({
   length,
@@ -77,6 +90,7 @@ export function Roof({
   position = [0, 0, 0],
   snow = true,
   icicles = true,
+  sag = 0,
 }: {
   length: number;
   span: number;
@@ -85,6 +99,8 @@ export function Roof({
   position?: V3;
   snow?: boolean;
   icicles?: boolean;
+  /** How far the ridge sags in the middle (old roofs settle), in metres. */
+  sag?: number;
 }) {
   const geometry = useMemo(() => {
     const s = new Shape();
@@ -95,8 +111,9 @@ export function Roof({
     const g = new ExtrudeGeometry(s, { depth: length, bevelEnabled: false });
     g.translate(0, 0, -length / 2);
     g.rotateY(Math.PI / 2);
+    sagRidge(g, length, height, sag);
     return g;
-  }, [length, span, height]);
+  }, [length, span, height, sag]);
 
   // snow blanket: a thicker, softer prism that stops short of the eaves
   const blanket = useMemo(() => {
@@ -118,8 +135,9 @@ export function Roof({
     });
     g.translate(0, 0.06, -(length + 0.2) / 2);
     g.rotateY(Math.PI / 2);
+    sagRidge(g, length, height, sag);
     return g;
-  }, [length, span, height]);
+  }, [length, span, height, sag]);
 
   return (
     <group position={position}>

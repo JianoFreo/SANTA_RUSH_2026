@@ -18,6 +18,9 @@ interface Props {
   flying: boolean;
 }
 
+/** Stable small integer from a landmark id, so each building keeps its own quirks. */
+const seedOf = (id: string) => [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 9973, 7);
+
 /** Board angle (local to the post, which is rotated by PI) that points from (9, 26) at a target. */
 const fromPlazaSign = (x: number, z: number) => Math.atan2(x - 9, z - 26) - Math.PI;
 
@@ -48,7 +51,7 @@ export default function Landmarks({ world, save, runtime, flying }: Props) {
         return <Station variant={l.variant ?? "carpentry"} done={done(quest?.quest_id)} toys={quest?.reward_gifts ?? 0} />;
       }
       case "cottage":
-        return <Cottage roof={l.variant} scale={l.size ?? 1} />;
+        return <Cottage roof={l.variant} scale={l.size ?? 1} seed={seedOf(l.landmark_id)} />;
       case "stable":
         return <Stable />;
       case "lumber-camp":

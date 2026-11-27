@@ -47,11 +47,23 @@ export default function Terrain() {
   }, []);
 
   const plaza = useMemo(() => {
-    const g = new CircleGeometry(PLAZA_RADIUS + 0.5, 72);
+    const g = new CircleGeometry(PLAZA_RADIUS + 0.5, 96);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position as BufferAttribute;
     const uv = g.attributes.uv as BufferAttribute;
-    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i), pos.getZ(i));
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const r = Math.hypot(x, z);
+      if (r > 1) {
+        // a worn, ragged edge where the snow has crept over the cobbles
+        const a = Math.atan2(z, x);
+        const k = 1 + fbm(Math.cos(a) * 2.2, 0.5, Math.sin(a) * 2.2, 3) * 0.16;
+        pos.setX(i, x * k);
+        pos.setZ(i, z * k);
+      }
+      uv.setXY(i, pos.getX(i), pos.getZ(i));
+    }
     return g;
   }, []);
 

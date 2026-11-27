@@ -16,7 +16,7 @@ export default function Stable() {
         <MBox key={x} size={[0.35, 5, 0.35]} material={wood("#6b4a34")} position={[x, 2.5, 4.2]} />
       ))}
       <MBox size={[16.4, 0.4, 0.4]} material={wood("#6b4a34")} position={[0, 5, 4.2]} />
-      <Roof length={17} span={10.4} height={2.6} color="#4a4a52" position={[0, 5.2, 0]} />
+      <Roof length={17} span={10.4} height={2.6} color="#4a4a52" position={[0, 5.2, 0]} sag={0.28} />
       <SignBoard text="REINDEER STABLE" width={5} height={0.9} position={[0, 4.4, 4.45]} bg="#7a3a2a" />
       {/* hay */}
       {[-5.5, -2.5, 3, 6].map((x, i) => (

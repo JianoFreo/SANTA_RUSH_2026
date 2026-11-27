@@ -10,10 +10,14 @@ interface Props {
   motion: MotionRef;
   /** Phase offset so a crowd of elves does not move in lockstep. */
   seed?: number;
+  /** Which face/hat (0-2), build (0 slim, 1 pot-bellied) and height this elf has. */
+  look?: 0 | 1 | 2;
+  build?: 0 | 1;
+  height?: number;
 }
 
 /** Elf: every elf shares the same sculpts; the outfit colour is a material tint. */
-export default function ElfModel({ color, motion, seed = 0 }: Props) {
+export default function ElfModel({ color, motion, seed = 0, look = 0, build = 0, height = 1 }: Props) {
   const body = useRef<Group>(null);
   const legL = useRef<Group>(null);
   const legR = useRef<Group>(null);
@@ -51,13 +55,14 @@ export default function ElfModel({ color, motion, seed = 0 }: Props) {
     if (body.current) body.current.position.y = Math.abs(Math.sin(phase)) * 0.06 * sw + Math.sin(t * 2) * 0.01;
     if (head.current) {
       head.current.rotation.x = mo.talking ? Math.sin(t * 7) * 0.08 : mo.working ? 0.25 : 0;
-      head.current.rotation.z = Math.sin(t * 0.7) * 0.05;
+      // everyone holds their head a little differently
+      head.current.rotation.z = (look - 1) * 0.07 + Math.sin(t * 0.7) * 0.05;
     }
   });
 
   return (
-    <group ref={body}>
-      <Sculpt id="elfTorso" tint={tint} />
+    <group ref={body} scale={[1 + (build ? 0.06 : 0), height, 1 + (build ? 0.04 : 0)]}>
+      <Sculpt id={build ? "elfTorso1" : "elfTorso0"} tint={tint} />
       <group ref={legL} position={[-0.1, 0.52, 0]}>
         <Sculpt id="elfLeg" scale={[-1, 1, 1]} />
       </group>
@@ -79,7 +84,7 @@ export default function ElfModel({ color, motion, seed = 0 }: Props) {
         </group>
       </group>
       <group ref={head} position={[0, 1.27, 0]}>
-        <Sculpt id="elfHead" tint={tint} />
+        <Sculpt id={(["elfHead0", "elfHead1", "elfHead2"] as const)[look]} tint={tint} />
         <Eyes spread={0.13} size={0.034} position={[0, 0.03, 0.172]} iris={seed % 2 > 1 ? "#5a3a22" : "#3f6b4a"} />
       </group>
     </group>

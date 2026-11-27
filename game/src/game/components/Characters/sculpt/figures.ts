@@ -4,7 +4,9 @@
 // are what make joints read as one continuous, organic surface.
 import {
   chain,
+  cinch,
   cone,
+  folds,
   cylinder,
   ellipsoid,
   noisy,
@@ -35,25 +37,36 @@ function furRing(y: number, major: number, minor: number, seed: number, color = 
 
 // ====================================================================== SANTA
 export function santaTorso(): Part[] {
-  const buckle = subtract(roundBox([0, 1.13, 0.675], [0.12, 0.095, 0.03], 0.02), roundBox([0, 1.13, 0.675], [0.065, 0.045, 0.06], 0.01));
+  // the belt rides a little crooked over the belly, the buckle pulled off-centre
+  const belt = rotate(torus([0, 1.13, 0.02], 0.6, 0.07), [0, 1.13, 0.02], 0.03, 0, 0.05);
+  const buckle = rotate(
+    subtract(roundBox([0.03, 1.13, 0.675], [0.12, 0.095, 0.03], 0.02), roundBox([0.03, 1.13, 0.675], [0.065, 0.045, 0.06], 0.01)),
+    [0.03, 1.13, 0.675],
+    0,
+    0,
+    0.05,
+  );
+  const coat = (shape: Parameters<typeof folds>[0], seed: number) => folds(shape, 0.02, 9, seed);
   return [
-    part(cone([0, 0.8, 0], [0, 1.08, 0.02], 0.57, 0.6), "velvet", SANTA_RED, 0),
-    part(ellipsoid([0, 1.2, 0.05], [0.63, 0.5, 0.6]), "velvet", SANTA_RED, 0.12),
-    part(cone([0, 1.25, 0], [0, 1.78, -0.03], 0.55, 0.32), "velvet", SANTA_RED, 0.14),
-    part(sphere([-0.42, 1.66, -0.03], 0.19), "velvet", SANTA_RED, 0.14),
-    part(sphere([0.42, 1.66, -0.03], 0.19), "velvet", SANTA_RED, 0.14),
-    furRing(0.82, 0.56, 0.085, 1),
+    // skirt of the coat: drape folds, and the hem kicks out more on one side
+    part(coat(cone([0, 0.8, 0], [0.01, 1.08, 0.02], 0.58, 0.6), 1), "velvet", SANTA_RED, 0),
+    part(coat(cinch(ellipsoid([0.01, 1.2, 0.05], [0.63, 0.5, 0.6]), 1.13, 0.1, 0.03), 2), "velvet", SANTA_RED, 0.1),
+    part(coat(cone([0, 1.25, 0], [-0.01, 1.78, -0.03], 0.55, 0.32), 3), "velvet", SANTA_RED, 0.12),
+    // shoulders sit at slightly different heights
+    part(sphere([-0.42, 1.64, -0.03], 0.19), "velvet", SANTA_RED, 0.12),
+    part(sphere([0.43, 1.68, -0.02], 0.19), "velvet", SANTA_RED, 0.12),
+    part(noisy(rotate(torus([0, 0.82, 0], 0.57, 0.085), [0, 0.82, 0], 0.04, 0, -0.035), 0.03, 22, 1), "fur", WHITE_FUR, 0.02),
     // fur placket, split around the belt so the buckle shows
-    part(noisy(chain([[0, 0.86, 0.6, 0.065], [0, 1.03, 0.66, 0.07]], 0.03), 0.02, 24, 3), "fur", WHITE_FUR, 0.02),
+    part(noisy(chain([[0.015, 0.86, 0.6, 0.065], [0.02, 1.03, 0.66, 0.07]], 0.03), 0.022, 24, 3), "fur", WHITE_FUR, 0.02),
     part(
-      noisy(chain([[0, 1.24, 0.66, 0.07], [0, 1.5, 0.58, 0.068], [0, 1.74, 0.38, 0.058]], 0.03), 0.02, 24, 4),
+      noisy(chain([[0.02, 1.24, 0.66, 0.07], [0.01, 1.5, 0.58, 0.068], [0, 1.74, 0.38, 0.058]], 0.03), 0.022, 24, 4),
       "fur",
       WHITE_FUR,
       0.02,
     ),
-    part(torus([0, 1.13, 0.02], 0.6, 0.07), "leather", BLACK_LEATHER, 0.015),
+    part(belt, "leather", BLACK_LEATHER, 0.015),
     part(buckle, "metal", GOLD, 0),
-    part(noisy(rotate(torus([0, 1.84, 0], 0.24, 0.085), [0, 1.84, 0], -0.15, 0, 0), 0.03, 22, 5), "fur", WHITE_FUR, 0.03),
+    part(noisy(rotate(torus([0, 1.84, 0], 0.24, 0.085), [0, 1.84, 0], -0.15, 0, 0.06), 0.032, 22, 5), "fur", WHITE_FUR, 0.03),
   ];
 }
 
@@ -70,33 +83,48 @@ export function santaHead(): Part[] {
       BEARD,
       0.02,
     );
-  const brow = (s: number) =>
-    part(noisy(chain([[s * 0.04, 0.14, 0.25, 0.022], [s * 0.1, 0.15, 0.235, 0.026], [s * 0.15, 0.13, 0.2, 0.018]], 0.02), 0.01, 34, 11 + s), "hair", BEARD, 0.015);
+  // one brow raised and arched, the other flatter: an expression, not a mirror
+  const brow = (s: number, lift: number) =>
+    part(
+      noisy(chain([[s * 0.04, 0.14 + lift * 0.4, 0.25, 0.022], [s * 0.1, 0.155 + lift, 0.235, 0.027], [s * 0.155, 0.13 + lift * 0.5, 0.2, 0.017]], 0.02), 0.011, 34, 11 + s),
+      "hair",
+      BEARD,
+      0.015,
+    );
   return [
     part(skull, "skin", SANTA_SKIN, 0),
     part(ellipsoid([0, -0.07, 0.07], [0.22, 0.17, 0.2]), "skin", SANTA_SKIN, 0.08),
-    part(sphere([0, 0.0, 0.275], 0.06), "skin", ROSY, 0.04),
+    // nose with a bridge rather than a ball stuck on
+    part(cone([0, 0.07, 0.245], [0.004, 0.0, 0.282], 0.028, 0.052), "skin", ROSY, 0.03),
     part(sphere([-0.13, -0.02, 0.2], 0.07), "skin", ROSY, 0.06),
     part(sphere([0.13, -0.02, 0.2], 0.07), "skin", ROSY, 0.06),
     part(ellipsoid([-0.265, 0, -0.02], [0.035, 0.075, 0.055]), "skin", SANTA_SKIN, 0.03),
     part(ellipsoid([0.265, 0, -0.02], [0.035, 0.075, 0.055]), "skin", SANTA_SKIN, 0.03),
-    // beard, in three overlapping masses of curls
-    part(noisy(ellipsoid([0, -0.2, 0.1], [0.28, 0.27, 0.21]), 0.035, 14, 21), "hair", BEARD, 0.04),
-    part(noisy(ellipsoid([0, -0.38, 0.13], [0.18, 0.16, 0.13]), 0.03, 16, 22), "hair", BEARD, 0.05),
-    part(noisy(ellipsoid([0, -0.03, -0.12], [0.28, 0.21, 0.19]), 0.03, 14, 23), "hair", BEARD, 0.04),
+    // beard: uneven masses of curls, longer on one side, a stray clump at the tip
+    part(noisy(ellipsoid([0.01, -0.2, 0.1], [0.28, 0.27, 0.21]), 0.04, 13, 21), "hair", BEARD, 0.04),
+    part(noisy(ellipsoid([0.04, -0.39, 0.13], [0.17, 0.17, 0.13]), 0.035, 15, 22), "hair", BEARD, 0.05),
+    part(noisy(ellipsoid([-0.1, -0.34, 0.12], [0.11, 0.13, 0.1]), 0.035, 15, 26), "hair", BEARD, 0.05),
+    part(noisy(sphere([0.07, -0.53, 0.15], 0.06), 0.025, 18, 27), "hair", BEARD, 0.05),
+    part(noisy(ellipsoid([0, -0.03, -0.12], [0.28, 0.21, 0.19]), 0.035, 13, 23), "hair", BEARD, 0.04),
     mustache(-1),
     mustache(1),
-    brow(-1),
-    brow(1),
+    brow(-1, 0),
+    brow(1, 0.022),
     // floppy hat with a fur brim and pompom
     part(noisy(torus([0, 0.17, -0.02], 0.27, 0.075), 0.026, 22, 24), "fur", WHITE_FUR, 0.02),
+    // the hat flops over to his right and back, with a crease where it folds
     part(
-      chain([[0, 0.19, -0.02, 0.265], [0, 0.38, -0.08, 0.2], [0, 0.55, -0.2, 0.125], [0, 0.6, -0.37, 0.065], [0, 0.52, -0.5, 0.035]], 0.06),
+      folds(
+        chain([[0, 0.19, -0.02, 0.265], [0.05, 0.38, -0.07, 0.2], [0.15, 0.52, -0.15, 0.13], [0.3, 0.53, -0.24, 0.07], [0.38, 0.42, -0.3, 0.036]], 0.06),
+        0.012,
+        12,
+        28,
+      ),
       "velvet",
       SANTA_RED,
       0.03,
     ),
-    part(noisy(sphere([0, 0.47, -0.56], 0.09), 0.03, 18, 25), "fur", WHITE_FUR, 0.02),
+    part(noisy(sphere([0.41, 0.35, -0.33], 0.09), 0.032, 18, 25), "fur", WHITE_FUR, 0.02),
   ];
 }
 
@@ -105,7 +133,7 @@ export function santaArm(): Part[] {
   return [
     // shoulder cap overlaps the torso so the arm grows out of it; slight bend at the elbow
     part(sphere([-0.06, 0.02, 0], 0.17), "velvet", SANTA_RED, 0),
-    part(chain([[0, 0, 0, 0.16], [0.03, -0.27, 0.02, 0.14], [0.0, -0.5, 0.07, 0.12]], 0.05), "velvet", SANTA_RED, 0.06),
+    part(folds(cinch(chain([[0, 0, 0, 0.16], [0.03, -0.27, 0.02, 0.14], [0.0, -0.5, 0.07, 0.12]], 0.05), -0.27, 0.07, 0.012), 0.012, 14, 6), "velvet", SANTA_RED, 0.06),
     part(noisy(rotate(torus([0, -0.52, 0.075], 0.12, 0.055), [0, -0.52, 0.075], 0.25, 0, 0), 0.02, 22, 31), "fur", WHITE_FUR, 0.02),
     part(ellipsoid([0, -0.66, 0.1], [0.095, 0.115, 0.08]), "leather", BLACK_LEATHER, 0.04),
     part(cone([-0.06, -0.62, 0.13], [-0.08, -0.71, 0.17], 0.035, 0.03), "leather", BLACK_LEATHER, 0.03),
@@ -114,7 +142,7 @@ export function santaArm(): Part[] {
 
 export function santaLeg(): Part[] {
   return [
-    part(cone([0, 0.02, 0], [0, -0.42, 0], 0.16, 0.14), "velvet", SANTA_RED, 0),
+    part(folds(cone([0, 0.02, 0], [0, -0.42, 0], 0.16, 0.14), 0.012, 13, 7), "velvet", SANTA_RED, 0),
     part(cone([0, -0.44, 0], [0, -0.7, 0.03], 0.14, 0.13), "leather", BLACK_LEATHER, 0.02),
     part(ellipsoid([0, -0.78, 0.09], [0.135, 0.08, 0.21]), "leather", BLACK_LEATHER, 0.06),
     furRing(-0.44, 0.145, 0.055, 41),
@@ -123,7 +151,10 @@ export function santaLeg(): Part[] {
 
 export function santaSack(): Part[] {
   return [
-    part(noisy(ellipsoid([0, 0, 0], [0.62, 0.62, 0.52]), 0.03, 6, 51), "linen", "#b89468", 0),
+    // a lumpy, lopsided sack: presents push out the cloth in places
+    part(folds(noisy(ellipsoid([0.04, -0.03, 0], [0.64, 0.6, 0.52]), 0.04, 5, 51), 0.02, 7, 53), "linen", "#b89468", 0),
+    part(noisy(sphere([-0.3, -0.15, 0.22], 0.32), 0.03, 6, 54), "linen", "#b89468", 0.12),
+    part(noisy(sphere([0.32, 0.18, -0.12], 0.28), 0.03, 6, 55), "linen", "#b89468", 0.12),
     part(cone([0, 0.5, 0], [0, 0.68, 0], 0.22, 0.12), "linen", "#b89468", 0.08),
     part(noisy(ellipsoid([0, 0.8, 0], [0.18, 0.12, 0.16]), 0.03, 12, 52), "linen", "#b89468", 0.05),
     part(torus([0, 0.66, 0], 0.13, 0.035), "matte", "#c9a86a", 0.01),
@@ -134,26 +165,32 @@ export function santaSack(): Part[] {
 const ELF_SKIN = "#f2c4a0";
 const ELF_ROSY = "#ea9a8a";
 
-export function elfTorso(): Part[] {
+/** Build: 0 = slim, 1 = pot-bellied. */
+export function elfTorso(build: 0 | 1): Part[] {
+  // hem points of uneven length, like cut felt
   const hemPoints: Part[] = Array.from({ length: 8 }, (_, i) => {
-    const a = (i / 8) * Math.PI * 2;
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    const len = 0.13 + ((i * 37) % 5) * 0.018;
     return part(
-      cone([Math.sin(a) * 0.3, 0.56, Math.cos(a) * 0.3], [Math.sin(a) * 0.37, 0.4, Math.cos(a) * 0.37], 0.07, 0.012),
+      cone([Math.sin(a) * 0.3, 0.56, Math.cos(a) * 0.3], [Math.sin(a) * 0.37, 0.53 - len, Math.cos(a) * 0.37], 0.07, 0.012),
       "velvet",
       TINT,
       0.04,
     );
   });
+  const tunic = folds(cinch(cone([0, 0.5, 0], [0.01, 1.03, 0], 0.33, 0.2), 0.66, 0.06, 0.015), 0.014, 12, 60 + build);
   return [
-    part(cone([0, 0.5, 0], [0, 1.03, 0], 0.33, 0.2), "velvet", TINT, 0),
+    part(tunic, "velvet", TINT, 0),
+    ...(build === 1 ? [part(folds(ellipsoid([0, 0.74, 0.12], [0.3, 0.26, 0.27]), 0.01, 12, 66), "velvet", TINT, 0.12)] : []),
     ...hemPoints,
-    part(torus([0, 0.66, 0], 0.285, 0.035), "leather", BLACK_LEATHER, 0.01),
-    part(roundBox([0, 0.66, 0.3], [0.05, 0.04, 0.015], 0.01), "metal", GOLD, 0),
-    // pointed petal collar
+    part(rotate(torus([0, 0.66, build ? 0.05 : 0], build ? 0.34 : 0.285, 0.035), [0, 0.66, 0], 0.06, 0, -0.04), "leather", BLACK_LEATHER, 0.01),
+    part(roundBox([0.02, 0.665, build ? 0.4 : 0.3], [0.05, 0.04, 0.015], 0.01), "metal", GOLD, 0),
+    // pointed petal collar, one petal flipped up
     ...Array.from({ length: 6 }, (_, i) => {
       const a = (i / 6) * Math.PI * 2;
+      const up = i === 1 ? 0.12 : 0;
       return part(
-        cone([Math.sin(a) * 0.1, 1.06, Math.cos(a) * 0.1], [Math.sin(a) * 0.22, 0.98, Math.cos(a) * 0.22], 0.05, 0.012),
+        cone([Math.sin(a) * 0.1, 1.06, Math.cos(a) * 0.1], [Math.sin(a) * 0.22, 0.98 + up, Math.cos(a) * 0.22], 0.05, 0.012),
         "velvet",
         TINT_DARK,
         0.02,
@@ -162,36 +199,73 @@ export function elfTorso(): Part[] {
   ];
 }
 
-export function elfHead(): Part[] {
+type HatPoint = [number, number, number, number];
+const ELF_LOOKS: Array<{
+  hat: HatPoint[];
+  bell: [number, number, number];
+  hair: string;
+  ears: [number, number]; // tip heights left/right: one ear droops
+  nose: "button" | "long" | "round";
+}> = [
+  {
+    hat: [[0, 0.11, -0.02, 0.2], [-0.04, 0.33, -0.06, 0.14], [-0.14, 0.48, -0.12, 0.08], [-0.3, 0.48, -0.18, 0.04], [-0.38, 0.38, -0.2, 0.024]],
+    bell: [-0.4, 0.34, -0.2],
+    hair: "#7a4a26",
+    ears: [0.13, 0.07],
+    nose: "button",
+  },
+  {
+    hat: [[0, 0.11, -0.02, 0.2], [0.05, 0.33, -0.04, 0.14], [0.14, 0.5, -0.08, 0.085], [0.28, 0.56, -0.04, 0.045], [0.37, 0.5, 0.04, 0.026]],
+    bell: [0.4, 0.46, 0.06],
+    hair: "#c98d4a",
+    ears: [0.16, 0.16],
+    nose: "long",
+  },
+  {
+    hat: [[0, 0.11, -0.02, 0.2], [0.02, 0.38, -0.05, 0.13], [0, 0.62, -0.1, 0.07], [-0.06, 0.8, -0.08, 0.035], [-0.13, 0.85, 0, 0.02]],
+    bell: [-0.15, 0.85, 0.03],
+    hair: "#3b2a20",
+    ears: [0.08, 0.12],
+    nose: "round",
+  },
+];
+
+/** Three different elf faces and hats (look 0, 1, 2). */
+export function elfHead(look: 0 | 1 | 2): Part[] {
+  const L = ELF_LOOKS[look];
   const skull = subtract(
     sphere([0, 0, 0], 0.2),
     union([sphere([-0.065, 0.03, 0.185], 0.04), sphere([0.065, 0.03, 0.185], 0.04)]),
     0.02,
   );
-  const ear = (s: number) => part(cone([s * 0.16, 0, -0.01], [s * 0.34, 0.13, -0.06], 0.055, 0.008), "skin", ELF_SKIN, 0.04);
+  const ear = (s: number, tip: number) =>
+    part(cone([s * 0.16, 0, -0.01], [s * (0.34 - (0.13 - tip) * 0.6), tip, -0.06 - (0.13 - tip) * 0.3], 0.055, 0.008), "skin", ELF_SKIN, 0.04);
+  const nose =
+    L.nose === "long"
+      ? part(cone([0, 0.0, 0.18], [0.01, -0.05, 0.28], 0.035, 0.014), "skin", ELF_ROSY, 0.03)
+      : L.nose === "round"
+        ? part(sphere([0, -0.035, 0.205], 0.048), "skin", ELF_ROSY, 0.03)
+        : part(sphere([0, -0.03, 0.205], 0.034), "skin", ELF_ROSY, 0.03);
   return [
     part(skull, "skin", ELF_SKIN, 0),
-    part(ellipsoid([0, -0.08, 0.04], [0.16, 0.12, 0.15]), "skin", ELF_SKIN, 0.08),
-    part(sphere([0, -0.03, 0.205], 0.036), "skin", ELF_ROSY, 0.03),
+    part(ellipsoid([0, -0.08, 0.04], [look === 1 ? 0.14 : 0.16, 0.12, 0.15]), "skin", ELF_SKIN, 0.08),
+    nose,
     part(sphere([-0.1, -0.06, 0.15], 0.045), "skin", ELF_ROSY, 0.05),
     part(sphere([0.1, -0.06, 0.15], 0.045), "skin", ELF_ROSY, 0.05),
-    ear(-1),
-    ear(1),
-    part(noisy(ellipsoid([0, 0.05, -0.07], [0.205, 0.14, 0.17]), 0.022, 20, 61), "hair", "#7a4a26", 0.03),
-    part(noisy(torus([0, 0.1, -0.02], 0.2, 0.045), 0.016, 26, 62), "fur", WHITE_FUR, 0.02),
-    part(
-      chain([[0, 0.11, -0.02, 0.2], [0, 0.33, -0.08, 0.14], [0, 0.5, -0.22, 0.08], [0, 0.55, -0.4, 0.04], [0, 0.48, -0.5, 0.024]], 0.05),
-      "velvet",
-      TINT_DARK,
-      0.02,
-    ),
-    part(sphere([0, 0.44, -0.53], 0.045), "metal", GOLD, 0.01),
+    ear(-1, L.ears[0]),
+    ear(1, L.ears[1]),
+    part(noisy(ellipsoid([0.01, 0.05, -0.07], [0.21, 0.14, 0.17]), 0.026, 20, 61 + look), "hair", L.hair, 0.03),
+    // a lock of hair escaping the hat on one side
+    part(noisy(chain([[0.12, 0.06, 0.08, 0.04], [0.16, -0.02, 0.12, 0.025]], 0.02), 0.012, 30, 64 + look), "hair", L.hair, 0.02),
+    part(noisy(rotate(torus([0, 0.1, -0.02], 0.2, 0.045), [0, 0.1, -0.02], 0.08, 0, look === 1 ? 0.07 : -0.06), 0.018, 26, 62), "fur", WHITE_FUR, 0.02),
+    part(folds(chain(L.hat, 0.05), 0.01, 14, 70 + look), "velvet", TINT_DARK, 0.02),
+    part(sphere(L.bell, 0.045), "metal", GOLD, 0.01),
   ];
 }
 
 export function elfArm(): Part[] {
   return [
-    part(cone([0, 0.02, 0], [0, -0.3, 0.01], 0.07, 0.055), "velvet", TINT, 0),
+    part(folds(cone([0, 0.02, 0], [0, -0.3, 0.01], 0.07, 0.055), 0.008, 16, 72), "velvet", TINT, 0),
     part(noisy(torus([0, -0.31, 0.01], 0.055, 0.025), 0.01, 30, 71), "fur", WHITE_FUR, 0.015),
     part(ellipsoid([0, -0.37, 0.02], [0.05, 0.06, 0.045]), "skin", ELF_SKIN, 0.03),
   ];
@@ -213,10 +287,11 @@ export function elfLeg(): Part[] {
 // ================================================================== MRS CLAUS
 export function clausTorso(): Part[] {
   return [
-    part(cone([0, 0.04, 0], [0, 1.0, 0], 0.62, 0.3), "velvet", TINT, 0),
-    part(cone([0, 0.98, 0], [0, 1.45, 0], 0.31, 0.22), "velvet", TINT, 0.08),
+    // heavy skirt in deep folds, swinging a little to one side
+    part(folds(cone([0.02, 0.04, 0.01], [0, 1.0, 0], 0.63, 0.3), 0.035, 7, 80), "velvet", TINT, 0),
+    part(folds(cone([0, 0.98, 0], [0, 1.45, 0], 0.31, 0.22), 0.012, 12, 83), "velvet", TINT, 0.08),
     part(ellipsoid([0, 1.22, 0.12], [0.26, 0.17, 0.2]), "velvet", TINT, 0.1),
-    part(ellipsoid([0, 0.62, 0.36], [0.38, 0.48, 0.1]), "linen", "#f3efe6", 0.04),
+    part(folds(rotate(ellipsoid([0.03, 0.62, 0.42], [0.29, 0.46, 0.07]), [0.03, 0.62, 0.42], 0, 0, 0.04), 0.01, 10, 84), "linen", "#f3efe6", 0.03),
     furRing(0.07, 0.6, 0.07, 81),
     part(noisy(torus([0, 1.46, 0], 0.21, 0.07), 0.025, 22, 82), "fur", WHITE_FUR, 0.03),
   ];
@@ -235,7 +310,9 @@ export function clausHead(): Part[] {
     part(sphere([-0.12, -0.06, 0.18], 0.055), "skin", ROSY, 0.05),
     part(sphere([0.12, -0.06, 0.18], 0.055), "skin", ROSY, 0.05),
     part(noisy(ellipsoid([0, 0.07, -0.05], [0.265, 0.2, 0.24]), 0.022, 18, 91), "hair", "#dcdce0", 0.03),
-    part(noisy(sphere([0, 0.2, -0.2], 0.12), 0.025, 18, 92), "hair", "#dcdce0", 0.05),
+    // bun pinned off-centre, a few loose strands at the temple
+    part(noisy(sphere([0.07, 0.19, -0.2], 0.12), 0.028, 18, 92), "hair", "#dcdce0", 0.05),
+    part(noisy(chain([[-0.17, 0.08, 0.1, 0.03], [-0.2, -0.04, 0.12, 0.018]], 0.02), 0.01, 30, 93), "hair", "#dcdce0", 0.02),
   ];
 }
 
@@ -249,41 +326,57 @@ export function clausArm(): Part[] {
 
 // ==================================================================== SNOWMAN
 export function snowmanBody(): Part[] {
-  const stick = (s: number) =>
-    part(
-      chain([[s * 0.5, 1.85, 0, 0.035], [s * 0.85, 2.15, 0, 0.025], [s * 1.12, 2.42, 0.05, 0.015]], 0.01),
-      "matte",
-      "#4f3420",
-      0.01,
-    );
-  const twig = (s: number) => part(cone([s * 0.95, 2.25, 0.02], [s * 1.08, 2.48, 0.02], 0.014, 0.006), "matte", "#4f3420", 0.008);
+  // two different branches: one waving up, one hanging down and crooked
+  const leftArm = part(
+    chain([[-0.5, 1.85, 0, 0.034], [-0.78, 1.8, 0.06, 0.026], [-1.02, 1.62, 0.1, 0.018], [-1.15, 1.58, 0.2, 0.01]], 0.01),
+    "matte",
+    "#4f3420",
+    0.01,
+  );
+  const rightArm = part(
+    chain([[0.5, 1.88, 0, 0.036], [0.8, 2.12, -0.04, 0.026], [0.98, 2.42, 0.02, 0.018], [1.02, 2.6, 0.1, 0.01]], 0.01),
+    "matte",
+    "#4f3420",
+    0.01,
+  );
+  const twigs = [
+    part(cone([0.88, 2.25, -0.02], [1.08, 2.36, -0.1], 0.013, 0.005), "matte", "#4f3420", 0.008),
+    part(cone([-0.9, 1.72, 0.08], [-0.98, 1.88, 0.02], 0.012, 0.005), "matte", "#4f3420", 0.008),
+    part(cone([-1.0, 1.64, 0.1], [-1.14, 1.72, 0.0], 0.01, 0.004), "matte", "#4f3420", 0.008),
+  ];
   return [
     part(noisy(sphere([0, 0.7, 0], 0.85), 0.06, 2.2, 101), "snow", "#f4f7fd", 0),
-    part(noisy(sphere([0, 1.72, 0], 0.62), 0.05, 2.4, 102), "snow", "#f4f7fd", 0.18),
+    part(noisy(sphere([0.05, 1.72, -0.02], 0.62), 0.05, 2.4, 102), "snow", "#f4f7fd", 0.18),
     ...[1.55, 1.8, 2.05].map((y, i) =>
       part(noisy(sphere([0, y, 0.6 - i * 0.03 - (y - 1.55) * 0.05], 0.065), 0.015, 30, 110 + i), "matte", "#151515", 0.01),
     ),
     part(noisy(torus([0, 2.2, 0], 0.36, 0.11), 0.02, 16, 103), "knit", "#b3242c", 0.03),
     part(noisy(chain([[0.22, 2.15, 0.3, 0.09], [0.26, 1.9, 0.38, 0.08], [0.28, 1.7, 0.42, 0.06]], 0.03), 0.015, 16, 104), "knit", "#b3242c", 0.03),
-    stick(-1),
-    stick(1),
-    twig(-1),
-    twig(1),
+    leftArm,
+    rightArm,
+    ...twigs,
   ];
 }
 
 export function snowmanHead(): Part[] {
   return [
     part(noisy(sphere([0, 0, 0], 0.42), 0.035, 2.8, 121), "snow", "#f4f7fd", 0),
-    part(chain([[0, -0.02, 0.36, 0.075], [0, -0.04, 0.6, 0.035], [0, -0.06, 0.78, 0.01]], 0.02), "matte", "#e8741c", 0.02),
+    // a crooked, knobbly carrot
+    part(noisy(chain([[0, -0.02, 0.36, 0.075], [0.03, -0.05, 0.58, 0.04], [0.09, -0.1, 0.76, 0.012]], 0.02), 0.008, 30, 125), "matte", "#e8741c", 0.02),
     part(noisy(sphere([-0.14, 0.12, 0.36], 0.05), 0.012, 30, 122), "matte", "#151515", 0.01),
     part(noisy(sphere([0.14, 0.12, 0.36], 0.05), 0.012, 30, 123), "matte", "#151515", 0.01),
     ...[-0.18, -0.09, 0, 0.09, 0.18].map((x, i) =>
       part(noisy(sphere([x, -0.12 - Math.cos((i - 2) * 0.6) * 0.04 + 0.04, 0.37 - Math.abs(x) * 0.25], 0.028), 0.008, 40, 124 + i), "matte", "#151515", 0.005),
     ),
-    part(cylinder([0, 0.36, 0], 0.46, 0.025, 0.012), "velvet", "#1b1b1f", 0.02),
-    part(cylinder([0, 0.65, 0], 0.3, 0.29, 0.02), "velvet", "#1b1b1f", 0.02),
-    part(cylinder([0, 0.44, 0], 0.305, 0.05, 0.01), "velvet", "#1f6b3e", 0),
+    // battered top hat, cocked to one side with a dent in the crown
+    part(rotate(cylinder([0, 0.36, 0], 0.46, 0.025, 0.012), [0, 0.36, 0], 0.08, 0, -0.16), "velvet", "#1b1b1f", 0.02),
+    part(
+      subtract(rotate(cylinder([0, 0.65, 0], 0.3, 0.29, 0.02), [0, 0.36, 0], 0.08, 0, -0.16), sphere([0.12, 1.02, 0.05], 0.14), 0.04),
+      "velvet",
+      "#1b1b1f",
+      0.02,
+    ),
+    part(rotate(cylinder([0, 0.44, 0], 0.305, 0.05, 0.01), [0, 0.36, 0], 0.08, 0, -0.16), "velvet", "#1f6b3e", 0),
   ];
 }
 

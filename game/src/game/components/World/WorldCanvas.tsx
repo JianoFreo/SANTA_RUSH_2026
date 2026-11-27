@@ -17,6 +17,7 @@ import Player from "./WorldCanvas/Player";
 import Snowfall from "./WorldCanvas/Snowfall";
 import ShowcaseCamera from "./WorldCanvas/ShowcaseCamera";
 import Rocks from "./WorldCanvas/Rocks";
+import SnowDrifts from "./WorldCanvas/SnowDrifts";
 import PostFX from "./WorldCanvas/PostFX";
 
 export type WorldMode = "attract" | "play" | "finale";
@@ -68,6 +69,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
         <Terrain />
         <Forest trees={trees} runtime={runtime} />
         <Rocks rocks={rocks} />
+        <SnowDrifts world={world} />
         <Lamps />
         <Landmarks world={world} save={save} runtime={runtime} flying={mode === "finale"} />
         <Collectibles world={world} save={save} runtime={runtime} />

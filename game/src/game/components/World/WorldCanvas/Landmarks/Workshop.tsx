@@ -89,7 +89,7 @@ export default function Workshop() {
         )),
       )}
       <MBox size={[W, 0.45, 0.22]} material={wood("#6b4a34")} position={[0, H + 0.3, D / 2 + 0.06]} />
-      <Roof length={W + 1.6} span={D + 2.4} height={6.5} color="#5a2a22" position={[0, H + 0.4, 0]} />
+      <Roof length={W + 1.6} span={D + 2.4} height={6.5} color="#5a2a22" position={[0, H + 0.4, 0]} sag={0.22} />
 
       {/* door */}
       <MBox size={[4.6, 5.6, 0.25]} material={wood("#7a5238")} position={[0, 3.2, D / 2 + 0.1]} />

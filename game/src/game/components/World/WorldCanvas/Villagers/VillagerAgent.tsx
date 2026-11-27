@@ -149,7 +149,16 @@ export default function VillagerAgent({ villager, index, station, phase, runtime
       case "mrs-claus":
         return <MrsClausModel motion={motion} color={villager.color} />;
       default:
-        return <ElfModel color={villager.color} motion={motion} seed={index * 1.37} />;
+        return (
+          <ElfModel
+            color={villager.color}
+            motion={motion}
+            seed={index * 1.37}
+            look={(index % 3) as 0 | 1 | 2}
+            build={index % 4 === 1 ? 1 : 0}
+            height={0.9 + ((index * 13) % 5) * 0.045}
+          />
+        );
     }
   })();
 

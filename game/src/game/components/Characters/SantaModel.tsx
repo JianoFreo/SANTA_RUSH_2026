@@ -34,8 +34,11 @@ export default function SantaModel({ motion, sackFill, seated = false }: Props) 
     }
     if (armL.current && armR.current) {
       const lift = mo.airborne ? -2.4 : seated ? -0.9 : 0;
-      armL.current.rotation.x = lift - Math.sin(phase) * 0.6 * sw + (mo.talking ? Math.sin(t * 3) * 0.1 : 0);
-      armR.current.rotation.x = lift + Math.sin(phase) * 0.6 * sw + (mo.talking ? -0.6 + Math.sin(t * 4) * 0.2 : 0);
+      // at rest one hand drifts forward onto the belly, the other hangs back a touch
+      const rest = 1 - Math.min(1, sw);
+      armL.current.rotation.x = lift - Math.sin(phase) * 0.6 * sw + (mo.talking ? Math.sin(t * 3) * 0.1 : 0) - 0.35 * rest;
+      armL.current.rotation.z = -0.16 + 0.12 * rest;
+      armR.current.rotation.x = lift + Math.sin(phase) * 0.6 * sw + (mo.talking ? -0.6 + Math.sin(t * 4) * 0.2 : 0) + 0.08 * rest;
     }
     if (body.current) {
       // idle breathing + walk bounce + lean into the run
@@ -47,6 +50,7 @@ export default function SantaModel({ motion, sackFill, seated = false }: Props) 
     if (head.current) {
       head.current.rotation.x = mo.talking ? Math.sin(t * 6) * 0.06 : Math.sin(t * 0.7) * 0.02;
       head.current.rotation.y = mo.talking ? 0 : Math.sin(t * 0.4) * 0.12 * (1 - Math.min(1, sw));
+      head.current.rotation.z = 0.05 * (1 - Math.min(1, sw)); // a slight, easy head tilt
     }
     if (sack.current) {
       const target = 0.55 + sackFill * 0.75;

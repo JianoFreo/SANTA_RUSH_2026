@@ -269,3 +269,33 @@ export function cylinder(c: Vec, radius: number, halfHeight: number, round = 0.0
 export const TINT = "#ffffff";
 /** Darker shade of the outfit colour (hats, cuffs). */
 export const TINT_DARK = "#7a7a7a";
+
+/**
+ * Hanging cloth: noise stretched vertically gives drape folds that run downward,
+ * plus finer horizontal creases. Breaks the "inflated balloon" look of smooth blobs.
+ */
+export function folds(s: Shape, amp: number, freq = 9, seed = 0): Shape {
+  return {
+    d: (x, y, z) => {
+      const base = s.d(x, y, z);
+      if (base > amp * 1.6 || base < -amp * 1.6) return base;
+      const drape = fbm(x * freq + seed, y * freq * 0.18, z * freq - seed, 2); // long vertical folds
+      const crease = fbm(x * freq * 0.5, y * freq * 2.2 + seed, z * freq * 0.5, 2) * 0.35; // small horizontal wrinkles
+      return base + (drape + crease) * amp;
+    },
+    c: s.c,
+    r: s.r + amp * 1.6,
+  };
+}
+
+/** Pinch: compress a shape where it meets a belt/cuff line so cloth bunches there. */
+export function cinch(s: Shape, y0: number, width: number, depth: number): Shape {
+  return {
+    d: (x, y, z) => {
+      const t = Math.max(0, 1 - Math.abs(y - y0) / width);
+      return s.d(x, y, z) + t * t * depth;
+    },
+    c: s.c,
+    r: s.r,
+  };
+}
