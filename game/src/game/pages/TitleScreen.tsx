@@ -43,20 +43,26 @@ export default function TitleScreen({ world, username, lobby, leaderboard, busy,
         )}
 
         {username ? (
-          <div className="panel mt-5 px-4 py-4">
-            <div className="text-sm text-text-muted">Signed in as</div>
-            <div className="font-display text-2xl font-bold">{username}</div>
-            <div className="mt-3 flex items-center gap-3">
+          <div className="panel mt-5 flex max-w-sm flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-[0.16em] text-text-muted">Signed in as</div>
+              <div className="mt-1 truncate font-display text-2xl font-bold leading-none">{username}</div>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
               <button
                 type="button"
                 onClick={onPlay}
                 disabled={busy}
                 autoFocus
-                className="rounded-lg bg-accent px-6 py-2.5 text-sm font-bold text-night-950 shadow-lg hover:bg-accent-strong disabled:opacity-60"
+                className="min-h-11 rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-night-950 shadow-lg transition hover:bg-accent-strong active:translate-y-px disabled:opacity-60 disabled:active:translate-y-0"
               >
                 {busy ? "Connecting..." : full ? "Join the queue" : "Play"}
               </button>
-              <button type="button" onClick={onSignOut} className="text-xs text-text-muted underline-offset-2 hover:text-text hover:underline">
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="whitespace-nowrap text-xs text-text-muted underline-offset-4 transition hover:text-text hover:underline"
+              >
                 Not you? Log out
               </button>
             </div>
@@ -71,7 +77,7 @@ export default function TitleScreen({ world, username, lobby, leaderboard, busy,
         </p>
       </div>
 
-      <div className="hidden w-80 shrink-0 lg:block">
+      <div className="hidden w-72 shrink-0 lg:block">
         <Leaderboard rows={leaderboard} highlight={username ?? undefined} />
       </div>
     </main>
