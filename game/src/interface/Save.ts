@@ -1,14 +1,17 @@
 import type { QuestStatus } from "./World";
 
+/** Mirrors Save in server/src/types/world.types.ts. */
 export interface Save {
-  save_id: string;
-  player_name: string;
+  player_id: string;
+  username: string;
+  /** "active" while a mission is in hand; "done" once completed (it can be repeated). */
   quests: Record<string, QuestStatus>;
+  completions: Record<string, number>;
   inventory: Record<string, number>;
   collected_spawns: string[];
+  /** Gifts in the sack, ready to deliver in the city. */
   gifts: number;
   position: { x: number; z: number; heading: number };
-  launched: boolean;
-  created_at: string;
-  updated_at: string;
+  total_delivered: number;
+  best_run: number;
 }

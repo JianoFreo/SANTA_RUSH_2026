@@ -1,16 +1,21 @@
 import { useMemo } from "react";
 import { BufferAttribute, CircleGeometry, Color, PlaneGeometry } from "three";
-import { heightAt, smoothstep, WORLD_SIZE } from "../../../../utils/terrain";
+import { heightAt, smoothstep, TERRAIN } from "../../../../utils/terrain";
 import { pathDistance, PLAZA_RADIUS } from "../../../../utils/paths";
 import { fbm } from "../../../../utils/noise";
 import { surface } from "../surfaces";
+import { withPavements } from "./Pavements";
+import type { Landmark } from "../../../../interface/World";
 
-const SEGMENTS = 300;
+const CELL = 1.35;
 
-export default function Terrain() {
+export default function Terrain({ landmarks }: { landmarks: Landmark[] }) {
   const geometry = useMemo(() => {
-    const geo = new PlaneGeometry(WORLD_SIZE, WORLD_SIZE, SEGMENTS, SEGMENTS);
+    const w = TERRAIN.maxX - TERRAIN.minX;
+    const d = TERRAIN.maxZ - TERRAIN.minZ;
+    const geo = new PlaneGeometry(w, d, Math.round(w / CELL), Math.round(d / CELL));
     geo.rotateX(-Math.PI / 2);
+    geo.translate((TERRAIN.minX + TERRAIN.maxX) / 2, 0, (TERRAIN.minZ + TERRAIN.maxZ) / 2);
     const pos = geo.attributes.position as BufferAttribute;
     const uv = geo.attributes.uv as BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
@@ -68,7 +73,8 @@ export default function Terrain() {
   }, []);
 
   const snowMat = useMemo(
-    () => surface("snow_02", { tile: 2.5, reliefOnly: true, vertexColors: true, normalScale: 0.9 }),
+    // its own copy (the cached one is shared), with the paved walkways painted in
+    () => withPavements(surface("snow_02", { tile: 2.5, reliefOnly: true, vertexColors: true, normalScale: 0.9 }).clone(), landmarks),
     [],
   );
   const stoneMat = useMemo(() => surface("cobblestone_floor_01", { tile: 2.2, color: "#b8b4ae" }), []);

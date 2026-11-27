@@ -1,38 +1,26 @@
-import { useState, type FormEvent } from "react";
-import type { Save } from "../../interface/Save";
-import type { World } from "../../interface/World";
+import type { LeaderboardRow, World } from "../../interface/World";
+import Leaderboard from "../components/Leaderboard";
+import AuthForm from "./TitleScreen/AuthForm";
 
 interface Props {
   world: World;
-  save: Save | null;
-  onNew: (name: string) => Promise<void>;
-  onContinue: () => void;
+  /** Signed-in username, if this browser already has an account. */
+  username: string | null;
+  lobby: { playing: number; queued: number; max: number } | null;
+  leaderboard: LeaderboardRow[];
+  busy: boolean;
+  error: string | null;
+  onSignUp: (name: string, password: string) => void;
+  onLogin: (name: string, password: string) => void;
+  onPlay: () => void;
+  onSignOut: () => void;
 }
 
-const NAME = /^[\p{L}\p{N} .'-]{1,24}$/u;
-
-export default function TitleScreen({ world, save, onNew, onContinue }: Props) {
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const clean = name.trim() || "Nicholas";
-    if (!NAME.test(clean)) {
-      setError("Use up to 24 letters, numbers or spaces.");
-      return;
-    }
-    setError(null);
-    setBusy(true);
-    await onNew(clean);
-    setBusy(false);
-  };
-
-  const done = save ? world.quests.filter((q) => save.quests[q.quest_id] === "done").length : 0;
+export default function TitleScreen({ world, username, lobby, leaderboard, busy, error, onSignUp, onLogin, onPlay, onSignOut }: Props) {
+  const full = lobby ? lobby.playing >= lobby.max : false;
 
   return (
-    <main className="absolute inset-0 flex items-center bg-linear-to-r from-night-950/90 via-night-950/55 to-transparent px-[7vw]">
+    <main className="absolute inset-0 flex items-center justify-between gap-8 overflow-y-auto bg-linear-to-r from-night-950/90 via-night-950/55 to-transparent px-[7vw] py-6">
       <div className="w-full max-w-md">
         <p className="text-sm font-semibold uppercase tracking-[0.25em] text-accent">The night before the night</p>
         <h1 className="mt-2 font-display text-6xl font-bold leading-[0.95] text-text">
@@ -41,59 +29,50 @@ export default function TitleScreen({ world, save, onNew, onContinue }: Props) {
           Rush
         </h1>
         <p className="mt-4 text-base leading-relaxed text-frost-200">
-          {world.name} has {world.quests.length} toy batches left to make and {world.gifts_goal} gifts to fill your
-          sack. Roam the valley, help the elves find what they lost, then take off with the sleigh.
+          Help the elves of {world.name} make toys, fly the sleigh through the portal, and slip gifts down the chimneys of{" "}
+          {world.city.name} without getting caught. Up to {lobby?.max ?? 5} Santas play at once.
         </p>
 
-        {save && (
-          <div className="panel mt-6 flex items-center justify-between gap-4 px-4 py-3">
-            <div>
-              <div className="font-display text-lg font-bold">Santa {save.player_name}</div>
-              <div className="text-xs text-text-muted tabular-nums">
-                {save.gifts}/{world.gifts_goal} gifts &middot; {done}/{world.quests.length} batches
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onContinue}
-              autoFocus
-              className="rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-night-950 shadow-lg hover:bg-accent-strong"
-            >
-              Continue
-            </button>
-          </div>
+        {lobby && (
+          <p className="mt-3 text-sm text-text-muted" aria-live="polite">
+            <span className={`font-bold ${full ? "text-danger" : "text-success"}`}>
+              {lobby.playing}/{lobby.max}
+            </span>{" "}
+            in the village{lobby.queued > 0 ? `, ${lobby.queued} waiting` : ""}.{full ? " You'll join the queue." : ""}
+          </p>
         )}
 
-        <form onSubmit={submit} className="mt-4 flex flex-col gap-2">
-          <label htmlFor="santa-name" className="text-sm text-text-muted">
-            {save ? "Or start a new journey as" : "Your name, Santa"}
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="santa-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Nicholas"
-              maxLength={24}
-              autoFocus={!save}
-              className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2.5 text-text placeholder:text-text-muted/70 focus:border-accent focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className={`rounded-lg px-5 py-2.5 text-sm font-bold shadow-lg disabled:opacity-60 ${
-                save ? "border border-line bg-surface-raised text-text hover:border-frost-400" : "bg-accent text-night-950 hover:bg-accent-strong"
-              }`}
-            >
-              {busy ? "Starting..." : save ? "New game" : "Start"}
-            </button>
+        {username ? (
+          <div className="panel mt-5 px-4 py-4">
+            <div className="text-sm text-text-muted">Signed in as</div>
+            <div className="font-display text-2xl font-bold">{username}</div>
+            <div className="mt-3 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onPlay}
+                disabled={busy}
+                autoFocus
+                className="rounded-lg bg-accent px-6 py-2.5 text-sm font-bold text-night-950 shadow-lg hover:bg-accent-strong disabled:opacity-60"
+              >
+                {busy ? "Connecting..." : full ? "Join the queue" : "Play"}
+              </button>
+              <button type="button" onClick={onSignOut} className="text-xs text-text-muted underline-offset-2 hover:text-text hover:underline">
+                Not you? Log out
+              </button>
+            </div>
           </div>
-          {error && <p className="text-sm text-danger">{error}</p>}
-        </form>
+        ) : (
+          <AuthForm busy={busy} onSignUp={onSignUp} onLogin={onLogin} />
+        )}
+        {error && <p className="mt-3 text-sm text-danger">{error}</p>}
 
         <p className="mt-6 text-xs text-text-muted">
-          WASD to walk &middot; Shift to run &middot; Space to hop &middot; E to talk &middot; drag to look around
+          WASD to walk · Shift to run · Space to hop · E to talk · drag to look around
         </p>
+      </div>
+
+      <div className="hidden w-80 shrink-0 lg:block">
+        <Leaderboard rows={leaderboard} highlight={username ?? undefined} />
       </div>
     </main>
   );

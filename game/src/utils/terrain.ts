@@ -1,9 +1,15 @@
 // The ground. heightAt() is the single source of truth: the terrain mesh, the player,
 // the villagers and every prop sample it, so nothing floats or sinks.
 
+import { runwayDistance, VILLAGE_RUNWAY } from "./runway";
+
 export const LAKE = { x: -70, z: 50, r: 24 };
 export const ICE_Y = 0.04;
 export const WORLD_SIZE = 400;
+/** The terrain mesh: the valley plus the long eastern airfield valley. */
+export const TERRAIN = { minX: -200, maxX: 640, minZ: -200, maxZ: 200 };
+/** Mountains on the east side start this far out (the airfield runs east). */
+const EAST_WALL = 500;
 
 export function smoothstep(edge0: number, edge1: number, t: number): number {
   const x = Math.min(1, Math.max(0, (t - edge0) / (edge1 - edge0)));
@@ -42,8 +48,11 @@ export function heightAt(x: number, z: number): number {
   const fromLake = Math.hypot(x - LAKE.x, z - LAKE.z);
   h *= smoothstep(LAKE.r - 1, LAKE.r + 12, fromLake);
 
+  // the runway is graded flat (with a gentle cut through the hills either side)
+  h *= smoothstep(1, 26, runwayDistance(VILLAGE_RUNWAY, x, z));
+
   // mountains walling in the valley
-  const edge = Math.max(Math.abs(x), Math.abs(z));
+  const edge = Math.max(x > 0 ? (x * 150) / EAST_WALL : -x, Math.abs(z));
   h += smoothstep(150, 196, edge) * 48;
 
   return h;

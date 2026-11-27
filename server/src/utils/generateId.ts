@@ -1,10 +1,9 @@
-// Human-readable IDs in the TechCare style: PREFIX-YY-MMDD-NNNN, daily reset,
-// Manila calendar day. There is no DB, so the "max existing" scan is over the
-// in-memory store. Node is single threaded, so no advisory lock is needed.
-import { randomUUID } from "node:crypto";
-import { store } from "../config/store.js";
+// Human-readable IDs in the TechCare style: PREFIX-YY-MMDD-NNNN, daily reset on the
+// Manila calendar. The next number comes from the highest existing id for today;
+// callers retry on a unique violation (two sign-ups in the same instant).
+import { query } from "../config/db.js";
 
-function manilaDateParts(date = new Date()): { yy: string; mmdd: string } {
+export function manilaDateParts(date = new Date()): { yy: string; mmdd: string } {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Manila",
     year: "2-digit",
@@ -15,18 +14,18 @@ function manilaDateParts(date = new Date()): { yy: string; mmdd: string } {
   return { yy: get("year"), mmdd: `${get("month")}${get("day")}` };
 }
 
-export function generateSaveId(date = new Date()): string {
-  const { yy, mmdd } = manilaDateParts(date);
-  const prefix = `SAVE-${yy}-${mmdd}-`;
-  let max = 0;
-  for (const id of store.allSaveIds()) {
-    if (!id.startsWith(prefix)) continue;
-    const n = Number(id.slice(prefix.length));
-    if (Number.isFinite(n) && n > max) max = n;
-  }
-  return `${prefix}${String(max + 1).padStart(4, "0")}`;
+async function nextId(prefix: string, table: "players" | "city_runs", column: "player_id" | "run_id"): Promise<string> {
+  const { yy, mmdd } = manilaDateParts();
+  const stem = `${prefix}-${yy}-${mmdd}-`;
+  const rows = await query<{ id: string }>(
+    `SELECT ${column} AS id FROM ${table} WHERE ${column} LIKE $1 ORDER BY ${column} DESC LIMIT 1`,
+    [`${stem}%`],
+  );
+  const last = rows[0] ? Number(rows[0].id.slice(stem.length)) : 0;
+  return `${stem}${String(last + 1).padStart(4, "0")}`;
 }
 
-export function generateBoardEntryId(): string {
-  return `BRD-${randomUUID()}`;
-}
+/** Player: P-YY-MMDD-NNNN */
+export const generatePlayerId = () => nextId("P", "players", "player_id");
+/** City run: RUN-YY-MMDD-NNNN */
+export const generateRunId = () => nextId("RUN", "city_runs", "run_id");

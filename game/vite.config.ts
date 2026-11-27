@@ -12,6 +12,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": { target: target ?? "http://localhost:5000", changeOrigin: true },
+      "/ws": { target: (target ?? "http://localhost:5000").replace(/^http/, "ws"), ws: true },
     },
   },
   build: {

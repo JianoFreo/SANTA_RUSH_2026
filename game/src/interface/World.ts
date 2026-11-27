@@ -88,6 +88,8 @@ export interface Landmark {
 export interface World {
   name: string;
   bounds: number;
+  /** The valley runs further east (the airfield): walkable x goes up to here. */
+  bounds_east: number;
   gifts_goal: number;
   villagers: Villager[];
   items: Item[];
@@ -95,6 +97,7 @@ export interface World {
   quests: Quest[];
   spawns: Spawn[];
   landmarks: Landmark[];
+  city: City;
 }
 
 export interface BoardEntry {
@@ -103,4 +106,73 @@ export interface BoardEntry {
   villager_name: string;
   toy: string;
   at: string;
+}
+
+// ------------------------------------------------------------------- city
+export interface CityHouse {
+  house_id: string;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  /** Wall height (m). */
+  height: number;
+  rotation: number;
+  roof: "gable" | "flat";
+  wall_color: string;
+  roof_color: string;
+  /** Chimney position (world) and the height of its opening. */
+  chimney: { x: number; z: number; top: number };
+  /** Phase for the "kids awake" window-light cycle. */
+  awake_phase: number;
+}
+
+export interface CityWatchtower {
+  tower_id: string;
+  x: number;
+  z: number;
+  height: number;
+  /** Searchlight sweep: angle = phase + t * speed; spot distance oscillates within reach. */
+  phase: number;
+  speed: number;
+  reach: number;
+}
+
+export interface City {
+  name: string;
+  size: number;
+  /** Street grid: blocks per side, block size incl. street, street width, park blocks. */
+  grid: { blocks: number; block: number; street: number; park: Array<[number, number]> };
+  /** How far from the centre the sleigh may fly. */
+  bounds: number;
+  /** Landing strip along X at the given Z. */
+  runway: { x1: number; x2: number; z: number; width: number };
+  /** The portal back to the village. */
+  portal: { x: number; y: number; z: number; radius: number };
+  /** Seconds a delivery night lasts. */
+  night_seconds: number;
+  max_busts: number;
+  spawn: { x: number; y: number; z: number };
+  houses: CityHouse[];
+  towers: CityWatchtower[];
+}
+
+export interface CityRun {
+  run_id: string;
+  player_id: string;
+  status: "active" | "finished" | "busted";
+  gifts_taken: number;
+  delivered: number;
+  busted: number;
+  delivered_houses: string[];
+  started_at: string;
+  ended_at: string | null;
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  username: string;
+  total_delivered: number;
+  best_run: number;
+  runs: number;
 }

@@ -6,6 +6,7 @@ import { BufferAttribute, InstancedMesh, Object3D, PlaneGeometry } from "three";
 import type { World } from "../../../../interface/World";
 import { fbm } from "../../../../utils/noise";
 import { pathDistance } from "../../../../utils/paths";
+import { runwayDistance, VILLAGE_RUNWAY } from "../../../../utils/runway";
 import { mulberry32 } from "../../../../utils/random";
 import { heightAt, LAKE } from "../../../../utils/terrain";
 import { snowCover } from "../surfaces";
@@ -71,6 +72,7 @@ function placeDrifts(world: World): Drift[] {
     const x = (rand() * 2 - 1) * 150;
     const z = (rand() * 2 - 1) * 150;
     if (Math.hypot(x, z) < 14 || pathDistance(x, z) < 3.5) continue;
+    if (runwayDistance(VILLAGE_RUNWAY, x, z) < 8) continue;
     if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) continue;
     if (world.spawns.some((s) => Math.hypot(s.x - x, s.z - z) < 2.5)) continue;
     out.push({ x, z, rot: 0.6 + (rand() - 0.5) * 0.5, len: 6 + rand() * 8, h: 0.12 + rand() * 0.22, depth: 3 + rand() * 4 });

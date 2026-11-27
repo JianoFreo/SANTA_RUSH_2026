@@ -19,3 +19,8 @@ export namespace getBoard {
   export type response = { message: string; board: BoardEntry[] };
   export type error = ErrorBody;
 }
+
+export namespace getLobby {
+  export type response = { message: string; playing: string[]; queued: number; max: number };
+  export type error = ErrorBody;
+}

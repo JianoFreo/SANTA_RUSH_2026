@@ -3,6 +3,7 @@
 // village plaza (Christmas tree) is the origin and -Z is north.
 import type { Item, Landmark, Quest, Spawn, Villager, World, Zone } from "../types/world.types.js";
 import { mulberry32 } from "../utils/random.js";
+import { city } from "./city.seed.js";
 
 const facing = (x: number, z: number, tx = 0, tz = 0) => Math.atan2(tx - x, tz - z);
 
@@ -96,9 +97,10 @@ export const landmarks: Landmark[] = [
     landmark_id: "L-SLEIGH",
     type: "sleigh",
     name: "The Sleigh",
-    x: 44,
-    z: 26,
-    rotation: facing(44, 26) + Math.PI / 2,
+    // parked at the west end of the runway (see game/src/utils/runway.ts), facing down it
+    x: 72,
+    z: -4,
+    rotation: Math.PI / 2,
     collider: { shape: "box", width: 3.2, depth: 6.4 },
   },
   {
@@ -377,7 +379,7 @@ export const villagers: Villager[] = [
     kind: "reindeer",
     title: "Lead Reindeer",
     color: "#8b5a3c",
-    home: { x: 38, z: 20 },
+    home: { x: 70, z: 8 },
     wander_radius: 3,
     station_id: null,
     quest_id: "Q-CARROTS",
@@ -544,6 +546,7 @@ export const spawns: Spawn[] = [
 export const world: World = {
   name: "Evergleam Village",
   bounds: 172,
+  bounds_east: 600,
   gifts_goal: quests.reduce((sum, q) => sum + q.reward_gifts, 0),
   villagers,
   items,
@@ -551,4 +554,5 @@ export const world: World = {
   quests,
   spawns,
   landmarks,
+  city,
 };

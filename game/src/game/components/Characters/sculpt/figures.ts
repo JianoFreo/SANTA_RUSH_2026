@@ -19,6 +19,7 @@ import {
   TINT_DARK,
   torus,
   union,
+  type ColorFn,
   type Part,
 } from "./sdf";
 
@@ -149,15 +150,36 @@ export function santaLeg(): Part[] {
   ];
 }
 
+const BURLAP = "#a9824f";
+const BURLAP_DARK = "#7a5832";
+const ROPE = "#dcc08a";
+
+/** Burlap with a woven, slightly blotchy tone and one sewn-on darker patch. */
+const burlap: ColorFn = (x, y, z) => {
+  // the patch: a rough square on the outward-facing lower left of the sack
+  if (Math.abs(x + 0.3) < 0.2 && Math.abs(y + 0.15) < 0.18 && z < -0.2) return BURLAP_DARK;
+  const weave = Math.sin(x * 61) * Math.sin(y * 61) + Math.sin((x + z) * 23 + y * 7) * 0.6;
+  return weave > 0.75 ? "#b48c58" : weave < -0.85 ? "#9a7546" : BURLAP;
+};
+
 export function santaSack(): Part[] {
   return [
-    // a lumpy, lopsided sack: presents push out the cloth in places
-    part(folds(noisy(ellipsoid([0.04, -0.03, 0], [0.64, 0.6, 0.52]), 0.04, 5, 51), 0.02, 7, 53), "linen", "#b89468", 0),
-    part(noisy(sphere([-0.3, -0.15, 0.22], 0.32), 0.03, 6, 54), "linen", "#b89468", 0.12),
-    part(noisy(sphere([0.32, 0.18, -0.12], 0.28), 0.03, 6, 55), "linen", "#b89468", 0.12),
-    part(cone([0, 0.5, 0], [0, 0.68, 0], 0.22, 0.12), "linen", "#b89468", 0.08),
-    part(noisy(ellipsoid([0, 0.8, 0], [0.18, 0.12, 0.16]), 0.03, 12, 52), "linen", "#b89468", 0.05),
-    part(torus([0, 0.66, 0], 0.13, 0.035), "matte", "#c9a86a", 0.01),
+    // a big, heavy sack: pear-shaped, sagging at the bottom, cloth creased by its load
+    part(folds(noisy(ellipsoid([0, 0.05, 0], [0.66, 0.7, 0.58]), 0.035, 4, 51), 0.025, 7, 53), "linen", burlap, 0),
+    part(folds(noisy(ellipsoid([0.03, -0.32, 0.02], [0.72, 0.42, 0.62]), 0.03, 5, 56), 0.02, 8, 57), "linen", burlap, 0.18),
+    // presents pushing out the cloth: a box corner and a couple of rounder toys
+    part(noisy(roundBox([-0.36, 0.12, -0.28], [0.22, 0.22, 0.2], 0.08), 0.015, 9, 54), "linen", burlap, 0.1),
+    part(noisy(sphere([0.38, 0.22, -0.16], 0.3), 0.025, 6, 55), "linen", burlap, 0.12),
+    part(noisy(sphere([0.12, -0.42, -0.4], 0.28), 0.025, 6, 58), "linen", burlap, 0.12),
+    // the neck, gathered tight into deep pleats
+    part(folds(cone([0, 0.62, 0], [0.04, 0.92, 0.02], 0.34, 0.12), 0.03, 14, 59), "linen", burlap, 0.12),
+    // ruffled mouth flaring above the tie
+    part(folds(noisy(ellipsoid([0.05, 1.04, 0.03], [0.24, 0.13, 0.22]), 0.03, 11, 52), 0.025, 12, 60), "linen", burlap, 0.06),
+    // rope tie: two wraps, and a loose end with a knot hanging down
+    part(noisy(torus([0.035, 0.88, 0.02], 0.15, 0.04), 0.008, 30, 61), "knit", ROPE, 0.01),
+    part(noisy(torus([0.03, 0.82, 0.015], 0.18, 0.038), 0.008, 30, 62), "knit", ROPE, 0.01),
+    part(noisy(chain([[0.18, 0.84, 0.08, 0.036], [0.26, 0.68, 0.16, 0.032], [0.27, 0.5, 0.2, 0.03]], 0.02), 0.008, 30, 63), "knit", ROPE, 0.02),
+    part(noisy(sphere([0.27, 0.47, 0.2], 0.055), 0.012, 20, 64), "knit", ROPE, 0.02),
   ];
 }
 

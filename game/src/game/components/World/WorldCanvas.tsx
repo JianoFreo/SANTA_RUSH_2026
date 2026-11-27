@@ -1,6 +1,6 @@
-import { Suspense, useMemo, type RefObject } from "react";
+import { Suspense, useMemo, useRef, type RefObject } from "react";
 import { Canvas } from "@react-three/fiber";
-import type { Runtime } from "../../../interface/Game";
+import type { FlightStart, Runtime } from "../../../interface/Game";
 import type { Save } from "../../../interface/Save";
 import type { Spawn, World } from "../../../interface/World";
 import { ColliderGrid, landmarkCollider } from "../../../utils/collision";
@@ -19,8 +19,16 @@ import ShowcaseCamera from "./WorldCanvas/ShowcaseCamera";
 import Rocks from "./WorldCanvas/Rocks";
 import SnowDrifts from "./WorldCanvas/SnowDrifts";
 import PostFX from "./WorldCanvas/PostFX";
+import SleighFlight from "./SleighFlight";
+import Portal, { PORTAL } from "./Portal";
+import RemotePlayers from "./RemotePlayers";
+import { heightAt } from "../../../utils/terrain";
+import { VILLAGE_RUNWAY } from "../../../utils/runway";
+import RunwayStrip from "./RunwayStrip";
+import RideAlong from "./RideAlong";
 
-export type WorldMode = "attract" | "play" | "finale";
+/** attract: title camera; play: walking; fly: in the sleigh, heading for the portal. */
+export type WorldMode = "attract" | "play" | "fly";
 export type Quality = "high" | "low";
 
 interface Props {
@@ -33,9 +41,16 @@ interface Props {
   onNearestChange: (villagerId: string | null) => void;
   onPickup: (spawn: Spawn) => void;
   quality: Quality;
+  /** Where the sleigh takes off from (mode "fly"). */
+  flightStart?: FlightStart;
+  /** The sleigh flew through the portal. */
+  onPortal?: () => void;
+  onCrash?: () => void;
+  /** Riding in this player's sleigh (player id): the passenger view replaces Santa. */
+  riding?: string | null;
 }
 
-export default function WorldCanvas({ world, save, runtime, mode, locked, talkingTo, onNearestChange, onPickup, quality }: Props) {
+export default function WorldCanvas({ world, save, runtime, mode, locked, talkingTo, onNearestChange, onPickup, quality, flightStart, onPortal, onCrash, riding = null }: Props) {
   const trees = useMemo(() => generateForest(world), [world]);
   const rocks = useMemo(() => generateRocks(world, trees), [world, trees]);
   const high = quality === "high";
@@ -52,7 +67,34 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
     return g;
   }, [world, trees, rocks]);
 
-  const sackFill = save ? save.gifts / world.gifts_goal : 0;
+  const sackFill = save ? Math.min(1, save.gifts / world.gifts_goal) : 0;
+
+  // what the sleigh can hit: the ground plus the buildings (roofs, the workshop, the tree)
+  const floorAt = useMemo(() => {
+    const solids = world.landmarks
+      .map((l) => {
+        const h =
+          l.type === "workshop" ? 16 : l.type === "christmas-tree" ? 17 : l.type === "stable" ? 8.5 : l.type === "cottage" ? 9 * (l.size ?? 1) : l.type === "station" ? 4 : l.type === "lumber-camp" ? 5 : 0;
+        if (!h) return null;
+        const r = l.collider.shape === "box" ? { hw: l.collider.width / 2, hd: l.collider.depth / 2 } : l.collider.shape === "circle" ? { hw: l.collider.radius, hd: l.collider.radius } : null;
+        return r ? { x: l.x, z: l.z, cos: Math.cos(l.rotation), sin: Math.sin(l.rotation), ...r, top: heightAt(l.x, l.z) + h } : null;
+      })
+      .filter((s): s is NonNullable<typeof s> => !!s);
+    return (x: number, z: number) => {
+      let top = heightAt(x, z);
+      for (const s of solids) {
+        const dx = x - s.x;
+        const dz = z - s.z;
+        if (Math.abs(dx) > 20 || Math.abs(dz) > 20) continue;
+        const lx = dx * s.cos - dz * s.sin;
+        const lz = dx * s.sin + dz * s.cos;
+        if (Math.abs(lx) < s.hw && Math.abs(lz) < s.hd) top = Math.max(top, s.top);
+      }
+      return top;
+    };
+  }, [world]);
+  const portalled = useRef(false);
+  if (mode !== "fly") portalled.current = false;
 
   return (
     <Canvas
@@ -60,18 +102,18 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
       shadows="percentage"
       flat={high}
       dpr={high ? [1, 1.75] : [0.75, 1]}
-      camera={{ fov: 55, near: 0.1, far: 700, position: [0, 14, 48] }}
+      camera={{ fov: 55, near: 0.1, far: 1100, position: [0, 14, 48] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
-      className="absolute inset-0"
+      className="absolute inset-0 touch-none"
     >
       <Suspense fallback={null}>
-        <Environment runtime={runtime} high={high} />
-        <Terrain />
+        <Environment runtime={runtime} high={high} deepSky />
+        <Terrain landmarks={world.landmarks} />
         <Forest trees={trees} runtime={runtime} />
         <Rocks rocks={rocks} />
         <SnowDrifts world={world} />
         <Lamps />
-        <Landmarks world={world} save={save} runtime={runtime} flying={mode === "finale"} />
+        <Landmarks world={world} save={save} sleighTaken={mode === "fly"} />
         <Collectibles world={world} save={save} runtime={runtime} />
         <Villagers world={world} save={save} runtime={runtime} grid={grid} talkingTo={talkingTo} />
         <Player
@@ -79,15 +121,38 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
           save={save}
           runtime={runtime}
           grid={grid}
-          active={mode === "play"}
-          visible={mode !== "finale"}
+          active={mode === "play" && !riding}
+          visible={mode !== "fly" && !riding}
           locked={locked}
           sackFill={sackFill}
           onNearestChange={onNearestChange}
           onPickup={onPickup}
         />
-        <Snowfall />
-        {mode !== "play" && <ShowcaseCamera mode={mode} runtime={runtime} />}
+        <Snowfall count={1300} />
+        <RemotePlayers runtime={runtime} scene="village" />
+        {riding && mode === "play" && <RideAlong runtime={runtime} hostId={riding} />}
+        <RunwayStrip runway={VILLAGE_RUNWAY} />
+        <Portal open={mode === "fly"} />
+        {mode === "fly" && flightStart && (
+          <SleighFlight
+            runtime={runtime}
+            active={!locked}
+            start={flightStart}
+            floorAt={floorAt}
+            ceiling={140}
+            onCrash={onCrash}
+            bounds={{ minX: -185, maxX: 620, minZ: -185, maxZ: 185 }}
+            sackFill={1}
+            onFrame={(p) => {
+              const d = Math.hypot(p.x - PORTAL.x, p.y - PORTAL.y, p.z - PORTAL.z);
+              if (d < PORTAL.radius && !portalled.current) {
+                portalled.current = true;
+                onPortal?.();
+              }
+            }}
+          />
+        )}
+        {mode === "attract" && <ShowcaseCamera mode="attract" runtime={runtime} />}
         {high && <PostFX />}
       </Suspense>
     </Canvas>

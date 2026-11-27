@@ -1,5 +1,3 @@
-import type { RefObject } from "react";
-import type { Runtime } from "../../../../interface/Game";
 import type { Save } from "../../../../interface/Save";
 import type { Landmark, World } from "../../../../interface/World";
 import { heightAt } from "../../../../utils/terrain";
@@ -14,8 +12,8 @@ import { FrozenLake, IceCave, LumberCamp, Signpost } from "./Landmarks/Outskirts
 interface Props {
   world: World;
   save: Save | null;
-  runtime: RefObject<Runtime>;
-  flying: boolean;
+  /** Hide the parked sleigh: this player is flying it. */
+  sleighTaken: boolean;
 }
 
 /** Stable small integer from a landmark id, so each building keeps its own quirks. */
@@ -34,11 +32,11 @@ const SIGNS: Record<string, Array<{ text: string; angle: number }>> = {
   "L-OVERLOOK": [{ text: "NORTH OVERLOOK", angle: 0 }],
 };
 
-export default function Landmarks({ world, save, runtime, flying }: Props) {
+export default function Landmarks({ world, save, sleighTaken }: Props) {
   const done = (questId: string | null | undefined) => !!questId && save?.quests[questId] === "done";
   const questOfStation = (stationId: string) =>
     world.quests.find((q) => world.villagers.find((v) => v.villager_id === q.giver_id)?.station_id === stationId);
-  const sackFill = save ? save.gifts / world.gifts_goal : 0;
+  const sackFill = save ? Math.min(1, save.gifts / world.gifts_goal) : 0;
 
   const render = (l: Landmark) => {
     switch (l.type) {
@@ -77,8 +75,7 @@ export default function Landmarks({ world, save, runtime, flying }: Props) {
               parked={{ x: l.x, y: heightAt(l.x, l.z), z: l.z, rotation: l.rotation }}
               lanterns={done("Q-CARROTS")}
               sackFill={sackFill}
-              flying={flying}
-              runtime={runtime}
+              taken={sleighTaken}
             />
           );
         }

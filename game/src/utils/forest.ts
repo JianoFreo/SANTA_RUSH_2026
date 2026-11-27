@@ -3,6 +3,7 @@
 import type { World } from "../interface/World";
 import { LAKE } from "./terrain";
 import { pathDistance } from "./paths";
+import { runwayDistance, VILLAGE_RUNWAY } from "./runway";
 import { mulberry32 } from "./random";
 
 export type TreeKind = "pine" | "fir" | "cane";
@@ -59,6 +60,7 @@ export function generateForest(world: World, target = 1150): TreeSpec[] {
     if (rand() > p) continue;
     if (within(x, z, LAKE.x, LAKE.z, LAKE.r + 3)) continue;
     if (pathDistance(x, z) < 3.2) continue;
+    if (runwayDistance(VILLAGE_RUNWAY, x, z) < 14) continue; // clear approach either side
     if (blocked(x, z)) continue;
     if (trees.some((t) => within(x, z, t.x, t.z, 2.2))) continue;
 
@@ -69,6 +71,16 @@ export function generateForest(world: World, target = 1150): TreeSpec[] {
       rot: rand() * Math.PI * 2,
       scale: kind === "cane" ? 0.8 + rand() * 0.5 : 0.8 + rand() * 0.9,
     });
+  }
+
+  // the long eastern airfield valley: scattered pines, thicker toward the mountains
+  for (let attempt = 0; attempt < 2600; attempt++) {
+    const x = 175 + rand() * 450;
+    const z = (rand() * 2 - 1) * 185;
+    const edge = Math.abs(z) / 185;
+    if (rand() > 0.12 + edge * edge * 0.55) continue;
+    if (runwayDistance(VILLAGE_RUNWAY, x, z) < 30) continue;
+    trees.push({ x, z, kind: rand() < 0.6 ? "pine" : "fir", rot: rand() * Math.PI * 2, scale: 0.9 + rand() * 1.0 });
   }
   return trees;
 }

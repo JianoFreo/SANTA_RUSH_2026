@@ -3,7 +3,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { BufferAttribute, BufferGeometry, CanvasTexture, type Points } from "three";
 
-const COUNT = 4000;
+const DEFAULT_COUNT = 4000;
 const BOX = { x: 90, y: 45, z: 90 };
 
 function flakeTexture() {
@@ -19,7 +19,9 @@ function flakeTexture() {
   return new CanvasTexture(c);
 }
 
-export default function Snowfall() {
+/** `count`: how many flakes fill the box around the camera (fewer = lighter snowfall). */
+export default function Snowfall({ count = DEFAULT_COUNT }: { count?: number }) {
+  const COUNT = count;
   const points = useRef<Points>(null);
   const { geometry, speeds, texture } = useMemo(() => {
     const positions = new Float32Array(COUNT * 3);
@@ -33,7 +35,7 @@ export default function Snowfall() {
     const geo = new BufferGeometry();
     geo.setAttribute("position", new BufferAttribute(positions, 3));
     return { geometry: geo, speeds, texture: flakeTexture() };
-  }, []);
+  }, [COUNT]);
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);

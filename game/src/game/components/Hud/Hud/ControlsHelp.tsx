@@ -1,11 +1,15 @@
+import { useEffect, useState } from "react";
+
 const ROWS: Array<[string[], string]> = [
   [["W", "A", "S", "D"], "Walk"],
   [["Shift"], "Run"],
   [["Space"], "Hop"],
   [["E"], "Talk"],
-  [["Drag"], "Look around"],
+  [["Ctrl"], "Mouse-aim on / off"],
+  [["Esc"], "Free the cursor"],
   [["Q", "R"], "Turn camera"],
   [["Wheel"], "Zoom"],
+  [["H"], "Collapse side panels"],
   [["M"], "Mute sound"],
 ];
 
@@ -16,12 +20,23 @@ interface Props {
   onToggleMute: () => void;
   quality: "high" | "low";
   onToggleQuality: () => void;
+  onLogout: () => void;
+  /** Phones: no keyboard list, and the cluster sits under the minimap (touch buttons own the corner). */
+  isPhone?: boolean;
 }
 
-export default function ControlsHelp({ open, onToggle, muted, onToggleMute, quality, onToggleQuality }: Props) {
+export default function ControlsHelp({ open, onToggle, muted, onToggleMute, quality, onToggleQuality, onLogout, isPhone = false }: Props) {
+  // two-step so a stray click does not end the session
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!confirming) return;
+    const t = setTimeout(() => setConfirming(false), 6000);
+    return () => clearTimeout(t);
+  }, [confirming]);
+
   return (
-    <div className="pointer-events-auto absolute bottom-4 right-4 flex flex-col items-end gap-2">
-      {open && (
+    <div className={`pointer-events-auto absolute right-4 flex flex-col items-end gap-2 ${isPhone ? "top-[214px]" : "bottom-4"}`}>
+      {open && !isPhone && (
         <section className="panel px-4 py-3" aria-label="Controls">
           <ul className="grid grid-cols-[auto_auto] items-center gap-x-3 gap-y-1.5 text-xs">
             {ROWS.map(([keys, label]) => (
@@ -51,8 +66,18 @@ export default function ControlsHelp({ open, onToggle, muted, onToggleMute, qual
         <button type="button" onClick={onToggleMute} className="panel px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text">
           {muted ? "Sound off" : "Sound on"}
         </button>
-        <button type="button" onClick={onToggle} className="panel px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text" aria-expanded={open}>
-          {open ? "Hide controls" : "Controls"}
+        {!isPhone && (
+          <button type="button" onClick={onToggle} className="panel px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text" aria-expanded={open}>
+            {open ? "Hide controls" : "Controls"}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => (confirming ? onLogout() : setConfirming(true))}
+          className={`panel px-3 py-1.5 text-xs font-semibold ${confirming ? "border-danger/70 text-danger" : "text-text-muted hover:text-text"}`}
+          aria-live="polite"
+        >
+          {confirming ? "Log out? Click again" : "Log out"}
         </button>
       </div>
     </div>
