@@ -1,0 +1,132 @@
+// Domain types for the village. The server is the single source of truth for
+// world content (like TABLES in TechCare's db.ts); the client mirrors these in
+// game/src/interface/.
+
+export type VillagerKind = "elf" | "reindeer" | "snowman" | "mrs-claus";
+export type QuestStatus = "active" | "done";
+
+export interface Vec2 {
+  x: number;
+  z: number;
+}
+
+export interface Villager {
+  villager_id: string;
+  name: string;
+  kind: VillagerKind;
+  title: string;
+  /** Tunic / coat colour as a hex string. */
+  color: string;
+  home: Vec2;
+  /** 0 means the villager stays put (works at a station or stands still). */
+  wander_radius: number;
+  station_id: string | null;
+  quest_id: string | null;
+  greeting: string;
+  lines: string[];
+}
+
+export interface Item {
+  item_id: string;
+  name: string;
+  color: string;
+  shape: "gear" | "log" | "paint" | "ribbon" | "mint" | "carrot";
+}
+
+export interface Zone {
+  zone_id: string;
+  name: string;
+  center: Vec2;
+  radius: number;
+}
+
+export interface Quest {
+  quest_id: string;
+  giver_id: string;
+  title: string;
+  summary: string;
+  item_id: string;
+  required: number;
+  zone_id: string;
+  reward_toy: string;
+  reward_gifts: number;
+  dialogue: {
+    offer: string;
+    active: string;
+    ready: string;
+    complete: string;
+    after: string;
+  };
+}
+
+export interface Spawn {
+  spawn_id: string;
+  item_id: string;
+  x: number;
+  z: number;
+}
+
+export type LandmarkType =
+  | "workshop"
+  | "christmas-tree"
+  | "station"
+  | "cottage"
+  | "stable"
+  | "sleigh"
+  | "lumber-camp"
+  | "ice-cave"
+  | "signpost"
+  | "frozen-lake";
+
+export type Collider =
+  | { shape: "circle"; radius: number }
+  | { shape: "box"; width: number; depth: number }
+  | { shape: "none" };
+
+export interface Landmark {
+  landmark_id: string;
+  type: LandmarkType;
+  name: string;
+  x: number;
+  z: number;
+  /** Radians around Y. */
+  rotation: number;
+  collider: Collider;
+  /** Optional free-form styling hint (station kind, roof colour...). */
+  variant?: string;
+  /** Lake radius, cave size etc. */
+  size?: number;
+}
+
+export interface World {
+  name: string;
+  bounds: number;
+  gifts_goal: number;
+  villagers: Villager[];
+  items: Item[];
+  zones: Zone[];
+  quests: Quest[];
+  spawns: Spawn[];
+  landmarks: Landmark[];
+}
+
+export interface Save {
+  save_id: string;
+  player_name: string;
+  quests: Record<string, QuestStatus>;
+  inventory: Record<string, number>;
+  collected_spawns: string[];
+  gifts: number;
+  position: { x: number; z: number; heading: number };
+  launched: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BoardEntry {
+  entry_id: string;
+  player_name: string;
+  villager_name: string;
+  toy: string;
+  at: string;
+}

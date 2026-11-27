@@ -1,0 +1,16 @@
+{
+  "name": "santa-rush-2026",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n server,game -c red,green \"npm run dev --prefix server\" \"npm run dev --prefix game\"",
+    "dev:server": "npm run dev --prefix server",
+    "dev:game": "npm run dev --prefix game",
+    "install:all": "npm install && npm install --prefix server && npm install --prefix game",
+    "build": "npm run build --prefix server && npm run build --prefix game",
+    "start": "npm run start --prefix server",
+    "test": "npm test --prefix server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}
