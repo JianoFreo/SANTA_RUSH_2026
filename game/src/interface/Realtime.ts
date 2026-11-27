@@ -1,0 +1,34 @@
+// WebSocket protocol between the game and the server. Mirrors
+// server/src/types/realtime.types.ts; keep the two in sync.
+
+export type Scene = "village" | "city";
+export type Mode = "walk" | "fly";
+
+/** One player's pose as broadcast to everyone (compact keys: sent ~10x a second). */
+export interface PlayerPose {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  z: number;
+  /** Heading (radians). */
+  h: number;
+  /** Ground speed, drives the walk animation. */
+  s: number;
+  scene: Scene;
+  mode: Mode;
+}
+
+export type ClientMessage =
+  | { t: "hello"; token: string }
+  | { t: "pose"; x: number; y: number; z: number; h: number; s: number; scene: Scene; mode: Mode }
+  | { t: "leave" };
+
+export type ServerMessage =
+  | { t: "welcome"; you: { player_id: string; username: string }; status: "playing" | "queued"; position: number; max: number; server_time: number }
+  | { t: "queue"; position: number; playing: number; max: number }
+  | { t: "admitted" }
+  | { t: "snapshot"; players: PlayerPose[]; server_time: number }
+  | { t: "event"; kind: "board" | "leaderboard" | "joined" | "left"; text?: string }
+  | { t: "kicked"; reason: "idle" | "elsewhere" | "server" }
+  | { t: "error"; message: string };
