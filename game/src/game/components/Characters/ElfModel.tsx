@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import GltfCharacter from "./models/GltfCharacter";
+import { useModelPresent } from "./models/availability";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Color, MeshStandardMaterial, type Group } from "three";
@@ -16,8 +19,20 @@ interface Props {
   height?: number;
 }
 
-/** Elf: every elf shares the same sculpts; the outfit colour is a material tint. */
-export default function ElfModel({ color, motion, seed = 0, look = 0, build = 0, height = 1 }: Props) {
+/** Uses public/models/elf.glb when present (outfit tinted per elf), else the sculpt. */
+export default function ElfModel(props: Props) {
+  const real = useModelPresent("elf");
+  const fallback = <SculptedElf {...props} />;
+  if (!real) return fallback;
+  return (
+    <Suspense fallback={fallback}>
+      <GltfCharacter slot="elf" motion={props.motion} tint={props.color} sizeScale={props.height ?? 1} seed={props.seed} />
+    </Suspense>
+  );
+}
+
+/** Procedural fallback: every elf shares the same sculpts; the outfit colour is a tint. */
+function SculptedElf({ color, motion, seed = 0, look = 0, build = 0, height = 1 }: Props) {
   const body = useRef<Group>(null);
   const legL = useRef<Group>(null);
   const legR = useRef<Group>(null);

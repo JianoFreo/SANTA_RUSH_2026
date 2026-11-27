@@ -1,11 +1,26 @@
+import { Suspense } from "react";
+import GltfCharacter from "./models/GltfCharacter";
+import { useModelPresent } from "./models/availability";
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
 import type { MotionRef } from "./motion";
 import Sculpt from "./sculpt/Sculpt";
 
-/** Hand-packed snowman: lumpy snow, coal, a knitted scarf and a felt top hat. */
+/** Uses public/models/snowman.glb when present, else the sculpt. */
 export default function SnowmanModel({ motion }: { motion: MotionRef }) {
+  const real = useModelPresent("snowman");
+  const fallback = <SculptedSnowman motion={motion} />;
+  if (!real) return fallback;
+  return (
+    <Suspense fallback={fallback}>
+      <GltfCharacter slot="snowman" motion={motion} />
+    </Suspense>
+  );
+}
+
+/** Procedural fallback: lumpy snow, coal, a knitted scarf and a felt top hat. */
+function SculptedSnowman({ motion }: { motion: MotionRef }) {
   const head = useRef<Group>(null);
 
   useFrame((state) => {

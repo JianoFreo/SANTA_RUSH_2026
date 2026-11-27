@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import GltfCharacter from "./models/GltfCharacter";
+import { useModelPresent } from "./models/availability";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { MeshStandardMaterial, type Group } from "three";
@@ -5,7 +8,21 @@ import type { MotionRef } from "./motion";
 import Sculpt from "./sculpt/Sculpt";
 import Eyes from "./Eyes";
 
-export default function MrsClausModel({ color, motion }: { color: string; motion: MotionRef }) {
+type Props = { color: string; motion: MotionRef };
+
+/** Uses public/models/mrs-claus.glb when present, else the sculpt. */
+export default function MrsClausModel(props: Props) {
+  const real = useModelPresent("mrsClaus");
+  const fallback = <SculptedMrsClaus {...props} />;
+  if (!real) return fallback;
+  return (
+    <Suspense fallback={fallback}>
+      <GltfCharacter slot="mrsClaus" motion={props.motion} />
+    </Suspense>
+  );
+}
+
+function SculptedMrsClaus({ color, motion }: Props) {
   const body = useRef<Group>(null);
   const armL = useRef<Group>(null);
   const armR = useRef<Group>(null);

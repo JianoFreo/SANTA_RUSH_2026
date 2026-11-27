@@ -1,4 +1,8 @@
+import { Suspense } from "react";
+import GltfCharacter from "./models/GltfCharacter";
+import { useModelPresent } from "./models/availability";
 import { useMemo, useRef } from "react";
+import { useMotion } from "./motion";
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
 import type { MotionRef } from "./motion";
@@ -23,7 +27,22 @@ const LEGS: Array<[number, number]> = [
   [0.22, -0.48],
 ];
 
-export default function ReindeerModel({ motion, color = "#8b5a3c", resting = false, harness = false, flying = false, seed = 0 }: Props) {
+/** Uses public/models/reindeer.glb when present, else the sculpt. */
+export default function ReindeerModel(props: Props) {
+  const real = useModelPresent("reindeer");
+  const own = useMotion();
+  const fallback = <SculptedReindeer {...props} />;
+  if (!real) return fallback;
+  // the sleigh team "walks" in the air; resting deer simply stand still in the stable
+  own.current.speed = props.flying ? 4 : 0;
+  return (
+    <Suspense fallback={fallback}>
+      <GltfCharacter slot="reindeer" motion={props.motion ?? own} seed={props.seed} />
+    </Suspense>
+  );
+}
+
+function SculptedReindeer({ motion, color = "#8b5a3c", resting = false, harness = false, flying = false, seed = 0 }: Props) {
   const root = useRef<Group>(null);
   const legs = useRef<Array<Group | null>>([]);
   const head = useRef<Group>(null);

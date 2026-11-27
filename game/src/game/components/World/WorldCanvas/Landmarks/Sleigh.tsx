@@ -9,6 +9,9 @@ import SantaModel from "../../../Characters/SantaModel";
 import { useMotion } from "../../../Characters/motion";
 import { GiftBox } from "./Toys";
 import Sculpt from "../../../Characters/sculpt/Sculpt";
+import { Suspense as ModelSuspense } from "react";
+import GltfCharacter from "../../../Characters/models/GltfCharacter";
+import { useModelPresent } from "../../../Characters/models/availability";
 
 interface Props {
   parked: { x: number; y: number; z: number; rotation: number };
@@ -18,11 +21,22 @@ interface Props {
   runtime: RefObject<Runtime>;
 }
 
+/** public/models/sleigh.glb when present, else the sculpted hull. */
+function SleighHull() {
+  const real = useModelPresent("sleigh");
+  if (!real) return <Sculpt id="sleigh" />;
+  return (
+    <ModelSuspense fallback={<Sculpt id="sleigh" />}>
+      <GltfCharacter slot="sleigh" />
+    </ModelSuspense>
+  );
+}
+
 function SleighBody({ lanterns, sackFill }: { lanterns: boolean; sackFill: number }) {
   return (
     <group>
       {/* one sculpted surface: lacquered hull, scrolls, back rest, gold runners */}
-      <Sculpt id="sleigh" />
+      <SleighHull />
       {/* cargo: the same burlap sack Santa carries, growing with the gift count */}
       <group position={[0, 1.95, -0.55]} scale={0.75 + sackFill * 0.6}>
         <Sculpt id="santaSack" />

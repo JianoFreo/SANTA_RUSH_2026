@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import GltfCharacter from "./models/GltfCharacter";
+import { useModelPresent } from "./models/availability";
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
@@ -12,8 +15,25 @@ interface Props {
   seated?: boolean;
 }
 
-/** Santa: a sculpted torso, head, arms and legs (one continuous surface each). */
-export default function SantaModel({ motion, sackFill, seated = false }: Props) {
+/** Uses public/models/santa.glb when present, else the procedural sculpt. */
+export default function SantaModel(props: Props) {
+  const real = useModelPresent("santa");
+  const fallback = <SculptedSanta {...props} />;
+  if (!real) return fallback;
+  return (
+    <Suspense fallback={fallback}>
+      <GltfCharacter slot="santa" motion={props.motion} />
+      {!props.seated && (
+        <group position={[0, 1.45, -0.55]} scale={0.5 + props.sackFill * 0.7}>
+          <Sculpt id="santaSack" position={[0, 0, -0.3]} />
+        </group>
+      )}
+    </Suspense>
+  );
+}
+
+/** Procedural fallback: a sculpted torso, head, arms and legs. */
+function SculptedSanta({ motion, sackFill, seated = false }: Props) {
   const body = useRef<Group>(null);
   const legL = useRef<Group>(null);
   const legR = useRef<Group>(null);
