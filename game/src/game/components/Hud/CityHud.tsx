@@ -162,7 +162,7 @@ function BottomBar({
     } else if (!isPhone) {
       prompt = (
         <div className="panel px-4 py-1.5 text-xs text-text-muted">
-          {run ? "Walk up beside a gold-marked chimney · " : ""}WASD walk · Shift run · Space hop · back to the sleigh to fly
+          {run ? "Walk up beside a gold-marked chimney · " : ""}WASD walk · Shift run · Space hop · walk into a ladder and W to climb · back to the sleigh to fly
         </div>
       );
     }

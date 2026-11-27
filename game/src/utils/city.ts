@@ -22,7 +22,7 @@ export const CHIMNEY_HALF = 0.85;
 
 /** Gable rise used by both the renderer and the flight floor. */
 export function roofRise(house: CityHouse): number {
-  return house.roof === "gable" ? Math.min(house.width, house.depth) * 0.35 : 0.3;
+  return house.roof === "gable" ? Math.min(house.width, house.depth) * 0.25 : 0.3;
 }
 
 /** Highest solid surface under (x, z): street level, a roof, or a chimney top. */
@@ -31,7 +31,7 @@ export function cityFloorAt(houses: CityHouse[], x: number, z: number): number {
   for (const h of houses) {
     const dx = x - h.x;
     const dz = z - h.z;
-    if (Math.abs(dx) > 13 || Math.abs(dz) > 13) continue;
+    if (Math.abs(dx) > 30 || Math.abs(dz) > 30) continue;
     const cos = Math.cos(h.rotation);
     const sin = Math.sin(h.rotation);
     const lx = dx * cos - dz * sin;
@@ -64,7 +64,7 @@ export function chimneyInReach(houses: CityHouse[], delivered: Set<string>, p: {
 }
 
 // ---------------------------------------------------------------- fast lookups
-const CELL = 20;
+const CELL = 24;
 
 export interface CityIndex {
   /** Highest solid surface under (x, z): street, roof or chimney top. */
@@ -122,3 +122,32 @@ export function buildCityIndex(houses: CityHouse[]): CityIndex {
 
 /** Generous chimney opening for falling gifts (m). */
 export const CATCH_RADIUS = 1.8;
+
+// ------------------------------------------------------------------- ladders
+export interface Ladder {
+  /** Foot of the ladder in the street (just outside the front wall). */
+  x: number;
+  z: number;
+  /** Unit vector pointing into the house (the way you face while climbing). */
+  inX: number;
+  inZ: number;
+  /** Height of the roof edge at the top of the ladder. */
+  top: number;
+  heading: number;
+}
+
+/** Every house has a ladder up its front wall, a third of the way along. */
+export function ladderOf(h: CityHouse): Ladder {
+  const lx = -h.width * 0.32;
+  const lz = h.depth / 2 + 0.45;
+  const cos = Math.cos(h.rotation);
+  const sin = Math.sin(h.rotation);
+  return {
+    x: h.x + lx * cos + lz * sin,
+    z: h.z - lx * sin + lz * cos,
+    inX: -sin,
+    inZ: -cos,
+    top: h.height + roofRise(h) * (h.roof === "gable" ? 0.1 : 1),
+    heading: h.rotation + Math.PI,
+  };
+}

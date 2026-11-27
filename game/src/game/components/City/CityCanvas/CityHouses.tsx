@@ -22,7 +22,7 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Runtime } from "../../../../interface/Game";
 import type { CityHouse } from "../../../../interface/World";
-import { CHIMNEY_HALF, kidsAwake, roofRise } from "../../../../utils/city";
+import { CHIMNEY_HALF, kidsAwake, ladderOf, roofRise } from "../../../../utils/city";
 import { metricBox, snowCover, stone, surface } from "../../World/surfaces";
 
 const LIT = new Color("#ffcf7a");
@@ -73,6 +73,7 @@ interface Baked {
   roofs: BufferGeometry;
   snow: BufferGeometry;
   openings: BufferGeometry;
+  ladders: BufferGeometry;
   windows: Array<{ matrix: Matrix4; house: number }>;
 }
 
@@ -82,6 +83,7 @@ function bake(houses: CityHouse[]): Baked {
   const roofs: BufferGeometry[] = [];
   const snow: BufferGeometry[] = [];
   const openings: BufferGeometry[] = [];
+  const ladders: BufferGeometry[] = [];
   const windows: Baked["windows"] = [];
   const o = new Object3D();
 
@@ -118,6 +120,13 @@ function bake(houses: CityHouse[]): Baked {
     hole.rotateX(-Math.PI / 2);
     hole.translate(hs.chimney.x, hs.chimney.top + 0.02, hs.chimney.z);
     openings.push(hole);
+
+    // the ladder up the front wall (same spot the walker climbs, see ladderOf)
+    const lx = -w * 0.32;
+    const lz = d / 2 + 0.45;
+    const lt = ladderOf(hs).top + 0.6;
+    for (const side of [-0.45, 0.45]) ladders.push(place(box(0.09, lt, 0.09), lx + side, lt / 2, lz));
+    for (let y = 0.35; y < lt; y += 0.4) ladders.push(place(box(0.9, 0.06, 0.06), lx, y, lz));
 
     // windows, front and back
     const rows = Math.max(1, Math.floor(h / 3.2));
@@ -159,6 +168,7 @@ function bake(houses: CityHouse[]): Baked {
     roofs: merge(roofs),
     snow: merge(snow),
     openings: merge(openings),
+    ladders: merge(ladders),
     windows,
   };
 }
@@ -178,6 +188,7 @@ export default function CityHouses({ houses, delivered, runtime, markers }: Prop
       walls: surface("brown_planks_05", { tile: 2, reliefOnly: true, vertexColors: true, normalScale: 0.9, roughness: 0.85 }),
       roofs: surface("red_slate_roof_tiles_01", { tile: 1.4, reliefOnly: true, vertexColors: true, normalScale: 1.2 }),
       hole: new MeshBasicMaterial({ color: "#05070c" }),
+      ladder: new MeshStandardMaterial({ color: "#6b4a2e", roughness: 0.8 }),
       window: new MeshBasicMaterial({ toneMapped: false }),
       marker: new MeshStandardMaterial({ color: "#ffd24d", emissive: "#ffb000", emissiveIntensity: 1.8, toneMapped: false }),
     }),
@@ -250,6 +261,7 @@ export default function CityHouses({ houses, delivered, runtime, markers }: Prop
       <mesh geometry={baked.roofs} material={mats.roofs} castShadow receiveShadow />
       <mesh geometry={baked.snow} material={snowCover()} castShadow receiveShadow />
       <mesh geometry={baked.openings} material={mats.hole} />
+      <mesh geometry={baked.ladders} material={mats.ladder} castShadow />
       <instancedMesh ref={windowsRef} args={[windowGeo, mats.window, baked.windows.length]} />
       <instancedMesh ref={markersRef} args={[markerGeo, mats.marker, houses.length]} frustumCulled={false} />
     </group>

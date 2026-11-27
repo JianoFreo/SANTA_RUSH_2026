@@ -5,7 +5,8 @@ import { Suspense, useMemo, type RefObject } from "react";
 import { Canvas } from "@react-three/fiber";
 import type { FlightStart, Runtime } from "../../../interface/Game";
 import type { City, CityHouse } from "../../../interface/World";
-import { buildCityIndex, SPOT_CEILING, SPOT_RADIUS, towerSpot } from "../../../utils/city";
+import { buildCityIndex, ladderOf, SPOT_CEILING, SPOT_RADIUS, towerSpot } from "../../../utils/city";
+import Cars from "./CityCanvas/Cars";
 import Environment from "../World/WorldCanvas/Environment";
 import Snowfall from "../World/WorldCanvas/Snowfall";
 import PostFX from "../World/WorldCanvas/PostFX";
@@ -47,6 +48,7 @@ export default function CityCanvas(props: Props) {
     props;
   const high = quality === "high";
   const index = useMemo(() => buildCityIndex(city.houses), [city.houses]);
+  const ladders = useMemo(() => city.houses.map(ladderOf), [city.houses]);
 
   // searchlights find you below their height, flying or on foot
   const checkSpotted = (p: { x: number; y: number; z: number }) => {
@@ -73,6 +75,7 @@ export default function CityCanvas(props: Props) {
         <CityGround city={city} />
         <CityHouses houses={city.houses} delivered={delivered} runtime={runtime} markers={deliveries} />
         <Watchtowers towers={city.towers} runtime={runtime} />
+        <Cars city={city} />
         <Portal open at={city.portal} />
         <RemotePlayers runtime={runtime} scene="city" />
         <GiftDrops runtime={runtime} index={index} delivered={delivered} sight={deliveries} onHit={onHit} onMiss={onMiss} />
@@ -83,6 +86,7 @@ export default function CityCanvas(props: Props) {
             start={walk.start}
             sleigh={walk.sleigh}
             index={index}
+            ladders={ladders}
             delivered={delivered}
             deliveries={deliveries}
             bounds={city.bounds}
