@@ -15,7 +15,6 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
-  CircleGeometry,
   SphereGeometry,
   TorusGeometry,
   type BufferGeometry,
@@ -24,7 +23,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { City, CityHouse } from "../../../../interface/World";
 import { mulberry32 } from "../../../../utils/random";
 import { metricBox, snowCover, stone } from "../../World/surfaces";
-import { garageOf, hasDrivewayCar } from "./Cars";
+import { garageOf, hasDrivewayCar, parkedCars } from "./Cars";
 
 const BULB_COLORS = ["#ff3b3b", "#3bff6a", "#ffd23b", "#4aa8ff", "#ff7ad9"].map((c) => new Color(c));
 
@@ -177,17 +176,24 @@ function bake(city: City): Baked {
     }
   });
 
-  // ---- street lights down both sidewalks of every street
+  // ---- street lights along the kerbs. Placed block by block, between the
+  // intersections (never in a crossing), staggered side to side, clear of parked cars.
   const { blocks, block, street } = city.grid;
   const half = (blocks * block) / 2;
-  const kerb = street / 2 - 0.4;
+  const kerb = street / 2 - 0.35;
+  const cars = parkedCars(city);
   for (let i = 0; i <= blocks; i++) {
     const c = -half + i * block;
-    for (let a = -half + 10; a <= half - 10; a += 26) {
-      for (const side of [-1, 1]) {
+    for (let j = 0; j < blocks; j++) {
+      const segStart = -half + j * block + street / 2;
+      const segLen = block - street;
+      [0.12, 0.37, 0.63, 0.88].forEach((t, k) => {
+        const a = segStart + segLen * t;
+        const side = (k + j) % 2 ? 1 : -1;
         for (const alongX of [true, false]) {
           const x = alongX ? a : c + side * kerb;
           const z = alongX ? c + side * kerb : a;
+          if (cars.some((car) => Math.abs(car.x - x) < 3.4 && Math.abs(car.z - z) < 3.4)) continue;
           const post = new CylinderGeometry(0.09, 0.13, 5.6, 8);
           post.translate(x, 2.8, z);
           posts.push(post);
@@ -197,9 +203,16 @@ function bake(city: City): Baked {
           const arm = box(alongX ? 0.1 : 1.4, 0.1, alongX ? 1.4 : 0.1);
           arm.translate(x + ax, 5.55, z + az);
           posts.push(arm);
-          lampHeads.push({ x: x + ax * 2, y: 5.4, z: z + az * 2 });
+          lampHeads.push({ x: x + ax * 2, y: 5.25, z: z + az * 2 });
+          // a cone shade over the lantern
+          const shade = new ConeGeometry(0.42, 0.38, 10, 1, true);
+          shade.translate(x + ax * 2, 5.62, z + az * 2);
+          posts.push(shade);
+          const cap = new CylinderGeometry(0.06, 0.06, 0.2, 6);
+          cap.translate(x + ax * 2, 5.85, z + az * 2);
+          posts.push(cap);
         }
-      }
+      });
     }
   }
 
@@ -224,19 +237,16 @@ export default function CityDetails({ city }: { city: City }) {
       garage: new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }),
       metal: new MeshStandardMaterial({ color: "#2b2f36", roughness: 0.5, metalness: 0.6 }),
       lamp: new MeshBasicMaterial({ color: "#ffe1a6", toneMapped: false }),
-      glow: new MeshBasicMaterial({ color: "#ffcf86", transparent: true, opacity: 0.16, depthWrite: false, toneMapped: false }),
       bulb: new MeshBasicMaterial({ toneMapped: false }),
     }),
     [],
   );
   const geos = useMemo(() => {
-    const glow = new CircleGeometry(5.5, 24);
-    glow.rotateX(-Math.PI / 2);
-    return { head: new SphereGeometry(0.32, 10, 8), glow, bulb: new SphereGeometry(0.085, 6, 4) };
+    // a lantern: a short glowing glass cylinder under the shade
+    return { head: new CylinderGeometry(0.2, 0.26, 0.42, 10), bulb: new SphereGeometry(0.085, 6, 4) };
   }, []);
 
   const heads = useRef<InstancedMesh>(null);
-  const glows = useRef<InstancedMesh>(null);
   const bulbs = useRef<InstancedMesh>(null);
 
   useLayoutEffect(() => {
@@ -245,9 +255,6 @@ export default function CityDetails({ city }: { city: City }) {
       o.position.set(p.x, p.y, p.z);
       o.updateMatrix();
       heads.current?.setMatrixAt(i, o.matrix);
-      o.position.set(p.x, 0.07, p.z);
-      o.updateMatrix();
-      glows.current?.setMatrixAt(i, o.matrix);
     });
     baked.bulbs.forEach((b, i) => {
       o.position.set(b.x, b.y, b.z);
@@ -255,7 +262,7 @@ export default function CityDetails({ city }: { city: City }) {
       bulbs.current?.setMatrixAt(i, o.matrix);
       bulbs.current?.setColorAt(i, b.color);
     });
-    for (const r of [heads, glows, bulbs]) {
+    for (const r of [heads, bulbs]) {
       if (!r.current) continue;
       r.current.instanceMatrix.needsUpdate = true;
       if (r.current.instanceColor) r.current.instanceColor.needsUpdate = true;
@@ -278,7 +285,6 @@ export default function CityDetails({ city }: { city: City }) {
       <mesh geometry={baked.garage} material={mats.garage} />
       <mesh geometry={baked.lampPosts} material={mats.metal} castShadow />
       <instancedMesh ref={heads} args={[geos.head, mats.lamp, baked.lampHeads.length]} />
-      <instancedMesh ref={glows} args={[geos.glow, mats.glow, baked.lampHeads.length]} />
       <instancedMesh ref={bulbs} args={[geos.bulb, mats.bulb, baked.bulbs.length]} />
     </group>
   );

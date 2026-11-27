@@ -72,7 +72,7 @@ export default function CityCanvas(props: Props) {
       className="absolute inset-0 touch-none"
     >
       <Suspense fallback={null}>
-        <Environment runtime={runtime} high={high} />
+        <Environment runtime={runtime} high={high} constellations />
         <CityGround city={city} />
         <CityHouses houses={city.houses} delivered={delivered} runtime={runtime} markers={deliveries} />
         <Watchtowers towers={city.towers} runtime={runtime} />
@@ -114,7 +114,7 @@ export default function CityCanvas(props: Props) {
           }}
         />
         )}
-        <Snowfall />
+        <Snowfall count={1300} />
         {high && <PostFX />}
       </Suspense>
     </Canvas>

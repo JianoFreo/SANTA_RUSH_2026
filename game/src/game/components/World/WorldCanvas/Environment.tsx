@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { Billboard, Environment as ImageLight, Stars } from "@react-three/drei";
 import { AdditiveBlending, Color, DoubleSide, Object3D, ShaderMaterial, type DirectionalLight } from "three";
 import type { Runtime } from "../../../../interface/Game";
+import Constellations from "./Constellations";
 
 const auroraVertex = /* glsl */ `
   uniform float uTime;
@@ -213,7 +214,16 @@ function Aurora({
   );
 }
 
-export default function Environment({ runtime, high }: { runtime: RefObject<Runtime>; high: boolean }) {
+export default function Environment({
+  runtime,
+  high,
+  constellations = false,
+}: {
+  runtime: RefObject<Runtime>;
+  high: boolean;
+  /** Draw the constellation figures (the city sky). */
+  constellations?: boolean;
+}) {
   const sun = useRef<DirectionalLight>(null);
   const target = useMemo(() => new Object3D(), []);
   const sky = useRef<Object3D>(null);
@@ -262,6 +272,7 @@ export default function Environment({ runtime, high }: { runtime: RefObject<Runt
       <group ref={sky}>
         <Stars radius={300} depth={80} count={4000} factor={6} saturation={0.2} fade speed={0.6} />
         <Moon position={[160, 150, -240]} />
+        {constellations && <Constellations />}
         {/* northern aurora, and a second, pinker one over the south side of the village */}
         <Aurora />
         <Aurora rotation={Math.PI} low="#4dffd2" high="#ff5cc8" speed={0.8} />

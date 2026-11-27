@@ -52,7 +52,7 @@ export function parkedCars(city: City): LiveCar[] {
   const { blocks, block, street } = city.grid;
   const half = (blocks * block) / 2;
   const rand = mulberry32(4242);
-  const kerb = street / 2 - 1.4;
+  const kerb = street / 2 - 2.0; // parked a little in from the kerb, clear of the lamp posts
   for (let i = 0; i <= blocks; i++) {
     const c = -half + i * block;
     for (let a = -half; a <= half; a += 7) {

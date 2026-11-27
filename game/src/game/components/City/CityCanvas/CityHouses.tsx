@@ -17,6 +17,7 @@ import {
   OctahedronGeometry,
   PlaneGeometry,
   Shape,
+  BoxGeometry,
   type BufferGeometry,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -24,6 +25,21 @@ import type { Runtime } from "../../../../interface/Game";
 import type { CityHouse } from "../../../../interface/World";
 import { CHIMNEY_HALF, kidsAwake, ladderOf, roofRise } from "../../../../utils/city";
 import { metricBox, snowCover, stone, surface } from "../../World/surfaces";
+import { mulberry32 } from "../../../../utils/random";
+import { ownColour, wallMaterial, WALL_STYLES, type WallStyle } from "./wallPatterns";
+
+const TRIMS = ["#f1ece2", "#e8dcc6", "#3d2b22", "#2c3e50", "#6b2e2e", "#f4f1ea"];
+const SHUTTERS = ["#2f5d3a", "#7a1f24", "#24384f", "#3a2a20", "#5b6b3a"];
+
+/** A house's look, fixed by its index so everyone sees the same street. */
+export function houseLook(index: number) {
+  const rand = mulberry32(3000 + index);
+  return {
+    style: WALL_STYLES[Math.floor(rand() * WALL_STYLES.length)] as WallStyle,
+    trim: TRIMS[Math.floor(rand() * TRIMS.length)],
+    shutters: rand() < 0.55 ? SHUTTERS[Math.floor(rand() * SHUTTERS.length)] : null,
+  };
+}
 
 const LIT = new Color("#ffcf7a");
 const DARK = new Color("#1a2238");
@@ -68,7 +84,13 @@ function blanket(length: number, span: number, height: number) {
 const box = (w: number, h: number, d: number) => metricBox(w, h, d).clone();
 
 interface Baked {
-  walls: BufferGeometry;
+  /** One merged wall mesh per design. */
+  walls: Array<{ style: WallStyle; geometry: BufferGeometry }>;
+  /** Doors, cornices and corner boards in each house's trim colour. */
+  trim: BufferGeometry;
+  /** Window frames + sills (same matrices as the windows), and shutters. */
+  frames: Array<{ matrix: Matrix4; color: Color }>;
+  shutters: Array<{ matrix: Matrix4; color: Color }>;
   stoneParts: BufferGeometry;
   roofs: BufferGeometry;
   snow: BufferGeometry;
@@ -78,7 +100,10 @@ interface Baked {
 }
 
 function bake(houses: CityHouse[]): Baked {
-  const walls: BufferGeometry[] = [];
+  const walls = new Map<WallStyle, BufferGeometry[]>();
+  const trim: BufferGeometry[] = [];
+  const frames: Baked["frames"] = [];
+  const shutters: Baked["shutters"] = [];
   const stoneParts: BufferGeometry[] = [];
   const roofs: BufferGeometry[] = [];
   const snow: BufferGeometry[] = [];
@@ -98,9 +123,19 @@ function bake(houses: CityHouse[]): Baked {
       return g;
     };
 
+    const look = houseLook(index);
     stoneParts.push(place(box(w + 0.3, 0.6, d + 0.3), 0, 0.2, 0));
-    walls.push(place(colorize(box(w, h, d), hs.wall_color), 0, h / 2 + 0.3, 0));
-    walls.push(place(colorize(box(1.6, 2.6, 0.15), hs.roof_color), w * 0.2, 1.6, d / 2 + 0.05));
+    // brick and stone keep their own colour, with just a hint of the house colour
+    const tint = ownColour(look.style) ? new Color("#ffffff").lerp(new Color(hs.wall_color), 0.25).getStyle() : hs.wall_color;
+    const list = walls.get(look.style) ?? [];
+    list.push(place(colorize(box(w, h, d), tint), 0, h / 2 + 0.3, 0));
+    walls.set(look.style, list);
+    // front door with a frame, a cornice under the eaves and corner boards
+    trim.push(place(colorize(box(1.6, 2.6, 0.15), hs.roof_color), w * 0.2, 1.6, d / 2 + 0.05));
+    trim.push(place(colorize(box(2.0, 2.9, 0.1), look.trim), w * 0.2, 1.65, d / 2 + 0.02));
+    trim.push(place(colorize(box(w + 0.45, 0.4, d + 0.45), look.trim), 0, h + 0.1, 0));
+    trim.push(place(colorize(box(w + 0.2, 0.18, d + 0.2), look.trim), 0, 3.55, 0));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) trim.push(place(colorize(box(0.4, h, 0.4), look.trim), sx * (w / 2), h / 2 + 0.3, sz * (d / 2)));
 
     const rise = roofRise(hs);
     if (hs.roof === "gable") {
@@ -128,22 +163,30 @@ function bake(houses: CityHouse[]): Baked {
     for (const side of [-0.45, 0.45]) ladders.push(place(box(0.09, lt, 0.09), lx + side, lt / 2, lz));
     for (let y = 0.35; y < lt; y += 0.4) ladders.push(place(box(0.9, 0.06, 0.06), lx, y, lz));
 
-    // windows, front and back
+    // windows, front and back, framed; shutters on some houses. Keep the ground floor
+    // clear of the front door, the garage and the ladder.
     const rows = Math.max(1, Math.floor(h / 3.2));
-    const cols = Math.max(2, Math.floor(w / 2.4));
+    const cols = Math.max(2, Math.floor(w / 3.2));
+    const trimColor = new Color(look.trim);
+    const shutterColor = look.shutters ? new Color(look.shutters) : null;
+    o.position.set(hs.x, 0, hs.z);
+    o.rotation.set(0, hs.rotation, 0);
+    o.updateMatrix();
+    const houseM = o.matrix.clone();
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const x = -w / 2 + (w / cols) * (c + 0.5);
         const y = 1.9 + r * 3.1;
-        for (const [z, ry] of [
-          [d / 2 + 0.06, 0],
-          [-d / 2 - 0.06, Math.PI],
-        ]) {
-          o.position.set(hs.x, 0, hs.z);
-          o.rotation.set(0, hs.rotation, 0);
-          o.updateMatrix();
-          const local = new Matrix4().makeRotationY(ry).setPosition(x, y, z);
-          windows.push({ matrix: new Matrix4().multiplyMatrices(o.matrix, local), house: index });
+        if (Math.abs(x + w * 0.32) < 1.3) continue; // the ladder
+        for (const [z, ry, isFront] of [
+          [d / 2 + 0.06, 0, true],
+          [-d / 2 - 0.06, Math.PI, false],
+        ] as const) {
+          if (isFront && r === 0 && (Math.abs(x - w * 0.2) < 2.4 || Math.abs(x - w * 0.4) < 2.8)) continue; // door, garage
+          const matrix = new Matrix4().multiplyMatrices(houseM, new Matrix4().makeRotationY(ry).setPosition(x, y, z));
+          windows.push({ matrix, house: index });
+          frames.push({ matrix, color: trimColor });
+          if (shutterColor) shutters.push({ matrix, color: shutterColor });
         }
       }
     }
@@ -163,7 +206,10 @@ function bake(houses: CityHouse[]): Baked {
   };
 
   return {
-    walls: merge(walls),
+    walls: [...walls].map(([style, list]) => ({ style, geometry: merge(list) })),
+    trim: merge(trim),
+    frames,
+    shutters,
     stoneParts: merge(stoneParts),
     roofs: merge(roofs),
     snow: merge(snow),
@@ -185,16 +231,59 @@ export default function CityHouses({ houses, delivered, runtime, markers }: Prop
   const baked = useMemo(() => bake(houses), [houses]);
   const mats = useMemo(
     () => ({
-      walls: surface("brown_planks_05", { tile: 2, reliefOnly: true, vertexColors: true, normalScale: 0.9, roughness: 0.85 }),
       roofs: surface("red_slate_roof_tiles_01", { tile: 1.4, reliefOnly: true, vertexColors: true, normalScale: 1.2 }),
       hole: new MeshBasicMaterial({ color: "#05070c" }),
       ladder: new MeshStandardMaterial({ color: "#6b4a2e", roughness: 0.8 }),
+      trim: new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
+      frame: new MeshStandardMaterial({ roughness: 0.6 }),
       window: new MeshBasicMaterial({ toneMapped: false }),
       marker: new MeshStandardMaterial({ color: "#ffd24d", emissive: "#ffb000", emissiveIntensity: 1.8, toneMapped: false }),
     }),
     [],
   );
   const windowGeo = useMemo(() => new PlaneGeometry(1.1, 1.4), []);
+  // frame + sill around each window, and a pair of shutters (window-local space)
+  const frameGeo = useMemo(() => {
+    const parts = [
+      [1.45, 0.14, 0.1, 0, 0.77, -0.02],
+      [1.45, 0.14, 0.1, 0, -0.77, -0.02],
+      [0.14, 1.6, 0.1, -0.66, 0, -0.02],
+      [0.14, 1.6, 0.1, 0.66, 0, -0.02],
+      [0.1, 1.4, 0.05, 0, 0, 0.03], // the mullion, just proud of the glass
+      [1.75, 0.12, 0.3, 0, -0.9, 0.06], // the sill
+    ].map(([w, h, d, x, y, z]) => {
+      const g = new BoxGeometry(w, h, d);
+      g.translate(x, y, z);
+      return g.toNonIndexed();
+    });
+    return mergeGeometries(parts, false)!;
+  }, []);
+  const shutterGeo = useMemo(() => {
+    const parts = [-1, 1].map((s) => {
+      const g = new BoxGeometry(0.55, 1.55, 0.06);
+      g.translate(s * 1.0, 0, -0.03);
+      return g.toNonIndexed();
+    });
+    return mergeGeometries(parts, false)!;
+  }, []);
+  const framesRef = useRef<InstancedMesh>(null);
+  const shuttersRef = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    for (const [ref, list] of [
+      [framesRef, baked.frames],
+      [shuttersRef, baked.shutters],
+    ] as const) {
+      const mesh = ref.current;
+      if (!mesh) continue;
+      list.forEach((f, i) => {
+        mesh.setMatrixAt(i, f.matrix);
+        mesh.setColorAt(i, f.color);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }, [baked]);
   const markerGeo = useMemo(() => new OctahedronGeometry(0.55, 0), []);
 
   const windowsRef = useRef<InstancedMesh>(null);
@@ -256,7 +345,12 @@ export default function CityHouses({ houses, delivered, runtime, markers }: Prop
 
   return (
     <group>
-      <mesh geometry={baked.walls} material={mats.walls} castShadow receiveShadow />
+      {baked.walls.map((w) => (
+        <mesh key={w.style} geometry={w.geometry} material={wallMaterial(w.style)} castShadow receiveShadow />
+      ))}
+      <mesh geometry={baked.trim} material={mats.trim} castShadow receiveShadow />
+      <instancedMesh ref={framesRef} args={[frameGeo, mats.frame, baked.frames.length]} castShadow />
+      <instancedMesh ref={shuttersRef} args={[shutterGeo, mats.frame, Math.max(1, baked.shutters.length)]} />
       <mesh geometry={baked.stoneParts} material={stone("#a39a92")} castShadow receiveShadow />
       <mesh geometry={baked.roofs} material={mats.roofs} castShadow receiveShadow />
       <mesh geometry={baked.snow} material={snowCover()} castShadow receiveShadow />
