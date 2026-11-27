@@ -26,3 +26,9 @@ export function tapKey(code: string, key: string): void {
   window.dispatchEvent(new KeyboardEvent("keydown", { code, key, bubbles: true }));
   window.dispatchEvent(new KeyboardEvent("keyup", { code, key, bubbles: true }));
 }
+
+/**
+ * Analog flight stick (touch): bank and pitch in -1..1. Left / nose-up are positive.
+ * Zero when the stick is released.
+ */
+export const flightStick = { bank: 0, pitch: 0 };

@@ -17,10 +17,20 @@ interface Props {
   toasts: Toast[];
   /** Drop a gift (E / touch button). */
   onDrop: () => void;
+  /** Phones: touch controls carry Drop; keep the bottom clear for them. */
+  isPhone?: boolean;
   onEnd: () => void;
 }
 
-function CityMap({ city, run, runtime }: { city: City; run: CityRun | null; runtime: RefObject<Runtime> }) {
+function CityMap({
+  city,
+  run,
+  runtime,
+}: {
+  city: City;
+  run: CityRun | null;
+  runtime: RefObject<Runtime>;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const runRef = useRef(run);
   runRef.current = run;
@@ -33,7 +43,8 @@ function CityMap({ city, run, runtime }: { city: City; run: CityRun | null; runt
     el.height = SIZE * dpr;
     const g = el.getContext("2d")!;
     const span = city.size + 40;
-    const toMap = (x: number, z: number) => [((x + span / 2) / span) * SIZE, ((z + span / 2) / span) * SIZE] as const;
+    const toMap = (x: number, z: number) =>
+      [((x + span / 2) / span) * SIZE, ((z + span / 2) / span) * SIZE] as const;
     let raf = 0;
     let last = 0;
     const draw = (now: number) => {
@@ -47,7 +58,11 @@ function CityMap({ city, run, runtime }: { city: City; run: CityRun | null; runt
       g.fillRect(0, 0, SIZE, SIZE);
       for (const h of city.houses) {
         const [x, z] = toMap(h.x, h.z);
-        g.fillStyle = delivered.has(h.house_id) ? "#5fd39a" : kidsAwake(h, t) ? "#ffcf7a" : "rgba(207,220,242,0.45)";
+        g.fillStyle = delivered.has(h.house_id)
+          ? "#5fd39a"
+          : kidsAwake(h, t)
+            ? "#ffcf7a"
+            : "rgba(207,220,242,0.45)";
         g.fillRect(x - 2.5, z - 2.5, 5, 5);
       }
       for (const tw of city.towers) {
@@ -78,10 +93,27 @@ function CityMap({ city, run, runtime }: { city: City; run: CityRun | null; runt
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
   }, [city, runtime]);
-  return <canvas ref={canvas} className="rounded-xl" style={{ width: 180, height: 180 }} role="img" aria-label="City map: gold windows are awake, green houses are delivered, red circles are searchlights" />;
+  return (
+    <canvas
+      ref={canvas}
+      className="rounded-xl"
+      style={{ width: 180, height: 180 }}
+      role="img"
+      aria-label="City map: gold windows are awake, green houses are delivered, red circles are searchlights"
+    />
+  );
 }
 
-export default function CityHud({ city, run, runtime, bustFlash, toasts, onDrop, onEnd }: Props) {
+export default function CityHud({
+  city,
+  run,
+  runtime,
+  bustFlash,
+  toasts,
+  onDrop,
+  onEnd,
+  isPhone = false,
+}: Props) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -93,12 +125,16 @@ export default function CityHud({ city, run, runtime, bustFlash, toasts, onDrop,
     return (
       <div className="pointer-events-none absolute inset-0 p-4">
         <div className="flex items-start justify-between gap-4">
-          <section className="panel pointer-events-auto w-72 px-4 py-3" aria-label="Free flight">
+          <section
+            className="panel pointer-events-auto w-72 px-4 py-3"
+            aria-label="Free flight"
+          >
             <h2 className="font-display text-lg font-bold">{city.name}</h2>
             <p className="mt-1 text-sm text-accent">Free flight</p>
             <p className="mt-1 text-xs leading-snug text-text-muted">
-              Your sack is empty, so there is nothing to deliver tonight. Explore the rooftops, practise landing on the runway, then
-              fly through the portal in the northern sky to go home.
+              Your sack is empty, so there is nothing to deliver tonight.
+              Explore the rooftops, practise landing on the runway, then fly
+              through the portal in the northern sky to go home.
             </p>
             <button
               type="button"
@@ -112,8 +148,12 @@ export default function CityHud({ city, run, runtime, bustFlash, toasts, onDrop,
         </div>
         <Toasts toasts={toasts} />
         <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-2">
-          <FlightGauge runtime={runtime} />
-          <div className="panel px-4 py-1.5 text-xs text-text-muted">Mouse or A/D bank · W/S throttle · Space/Shift pitch</div>
+          <FlightGauge runtime={runtime} compact={isPhone} />
+          {!isPhone && (
+            <div className="panel px-4 py-1.5 text-xs text-text-muted">
+              Mouse or A/D bank · W/S throttle · Space/Shift pitch
+            </div>
+          )}
         </div>
       </div>
     );
@@ -130,24 +170,37 @@ export default function CityHud({ city, run, runtime, bustFlash, toasts, onDrop,
       {/* red flash when spotted */}
       <div
         className="absolute inset-0 transition-opacity duration-500"
-        style={{ opacity: bustFlash, background: "radial-gradient(circle, transparent 40%, rgba(239,90,106,0.55))" }}
+        style={{
+          opacity: bustFlash,
+          background:
+            "radial-gradient(circle, transparent 40%, rgba(239,90,106,0.55))",
+        }}
         aria-hidden
       />
       <div className="flex items-start justify-between gap-4">
-        <section className="panel pointer-events-auto w-72 px-4 py-3" aria-label="Tonight">
+        <section
+          className="panel pointer-events-auto w-72 px-4 py-3"
+          aria-label="Tonight"
+        >
           <div className="flex items-baseline justify-between">
             <h2 className="font-display text-lg font-bold">{city.name}</h2>
-            <span className={`font-mono text-lg font-bold tabular-nums ${left < 30 ? "text-danger" : "text-text"}`}>
+            <span
+              className={`font-mono text-lg font-bold tabular-nums ${left < 30 ? "text-danger" : "text-text"}`}
+            >
               {mm}:{ss}
             </span>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-2 text-center">
             <div className="rounded-lg bg-night-950/50 py-1.5">
-              <div className="text-xl font-bold tabular-nums text-accent">{sack}</div>
+              <div className="text-xl font-bold tabular-nums text-accent">
+                {sack}
+              </div>
               <div className="text-[11px] text-text-muted">in the sack</div>
             </div>
             <div className="rounded-lg bg-night-950/50 py-1.5">
-              <div className="text-xl font-bold tabular-nums text-success">{run.delivered}</div>
+              <div className="text-xl font-bold tabular-nums text-success">
+                {run.delivered}
+              </div>
               <div className="text-[11px] text-text-muted">delivered</div>
             </div>
             <div className="rounded-lg bg-night-950/50 py-1.5">
@@ -158,10 +211,16 @@ export default function CityHud({ city, run, runtime, bustFlash, toasts, onDrop,
             </div>
           </div>
           <p className="mt-2 text-xs leading-snug text-text-muted">
-            Fly over a gold marker and press E to drop a gift: the ring shows where it will land and turns green over a chimney. Never
-            drop into a lit window, and stay above the searchlights. The portal home is in the northern sky.
+            Fly over a gold marker and press E to drop a gift: the ring shows
+            where it will land and turns green over a chimney. Never drop into a
+            lit window, and stay above the searchlights. The portal home is in
+            the northern sky.
           </p>
-          <button type="button" onClick={onEnd} className="mt-2 text-xs text-text-muted underline-offset-2 hover:text-text hover:underline">
+          <button
+            type="button"
+            onClick={onEnd}
+            className="mt-2 text-xs text-text-muted underline-offset-2 hover:text-text hover:underline"
+          >
             End the night and fly home
           </button>
         </section>
@@ -171,16 +230,19 @@ export default function CityHud({ city, run, runtime, bustFlash, toasts, onDrop,
       <Toasts toasts={toasts} />
 
       <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-2">
-        <FlightGauge runtime={runtime} />
-        <button
-          type="button"
-          onClick={onDrop}
-          disabled={sack <= 0}
-          className="panel pointer-events-auto flex items-center gap-3 px-4 py-2 text-sm disabled:opacity-60"
-        >
-          <span className="keycap">E</span>
-          Drop a gift <span className="text-text-muted">(green ring = chimney)</span>
-        </button>
+        <FlightGauge runtime={runtime} compact={isPhone} />
+        {!isPhone && (
+          <button
+            type="button"
+            onClick={onDrop}
+            disabled={sack <= 0}
+            className="panel pointer-events-auto flex items-center gap-3 px-4 py-2 text-sm disabled:opacity-60"
+          >
+            <span className="keycap">E</span>
+            Drop a gift{" "}
+            <span className="text-text-muted">(green ring = chimney)</span>
+          </button>
+        )}
       </div>
     </div>
   );

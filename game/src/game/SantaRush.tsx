@@ -789,6 +789,7 @@ export default function SantaRush() {
             toasts={toasts}
             onDrop={dropGift}
             onEnd={flyHome}
+            isPhone={isPhone}
           />
         </>
       ) : (
@@ -858,6 +859,7 @@ export default function SantaRush() {
       )}
       {isPhone && !dialogue && ((page === "play" && save) || page === "city") && (
         <TouchControls
+          runtime={runtime}
           mode={page === "city" || flightStart ? "fly" : "walk"}
           canDrop={page === "city" && !!run}
           canLand={page === "play" && !!flightStart}

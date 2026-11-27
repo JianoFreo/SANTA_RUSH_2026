@@ -1,11 +1,15 @@
 // On-screen controls for phones (landscape). They feed the same input channel as the
-// keyboard and mouse: the joystick holds W/A/S/D (and Shift to run when pushed all the
-// way), a drag on the right side looks around, and the buttons hold or tap keys.
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { addLook, heldKeys, tapKey } from "../../../lib/input";
+// keyboard and mouse. Walking: the joystick holds W/A/S/D (Shift to run when pushed all
+// the way). Flying: the joystick is an analog flight stick (bank and pitch), a lever
+// sets the throttle and stays where you leave it, and a drag on the right side moves
+// the aim ring the sleigh steers toward.
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import type { Runtime } from "../../../interface/Game";
+import { addLook, flightStick, heldKeys, tapKey } from "../../../lib/input";
 
 interface Props {
-  /** walk: hop/run/talk; fly: climb/dive (+ drop a gift in the city). */
+  runtime: RefObject<Runtime>;
+  /** walk: hop/run/talk; fly: stick, throttle (+ drop a gift in the city). */
   mode: "walk" | "fly";
   /** Show the "drop gift" button (city). */
   canDrop?: boolean;
@@ -24,16 +28,17 @@ function Joystick({ mode }: { mode: "walk" | "fly" }) {
   const apply = (nx: number, ny: number) => {
     const want = new Set<string>();
     if (mode === "fly") {
-      // like a flight stick: up = nose up, sideways = bank
-      if (ny < -DEAD) want.add("Space");
-      if (ny > DEAD) want.add("ShiftLeft");
+      // analog flight stick: up = nose up, sideways = bank, small dead zone, soft centre
+      const curve = (v: number) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88) ** 1.4);
+      flightStick.bank = -curve(nx);
+      flightStick.pitch = -curve(ny);
     } else {
       if (ny < -DEAD) want.add("KeyW");
       if (ny > DEAD) want.add("KeyS");
+      if (nx < -DEAD) want.add("KeyA");
+      if (nx > DEAD) want.add("KeyD");
+      if (Math.hypot(nx, ny) > 0.92) want.add("ShiftLeft");
     }
-    if (nx < -DEAD) want.add("KeyA");
-    if (nx > DEAD) want.add("KeyD");
-    if (mode === "walk" && Math.hypot(nx, ny) > 0.92) want.add("ShiftLeft");
     for (const k of held.current) if (!want.has(k)) heldKeys.delete(k);
     for (const k of want) heldKeys.add(k);
     held.current = want;
@@ -43,7 +48,19 @@ function Joystick({ mode }: { mode: "walk" | "fly" }) {
     origin.current = null;
     setKnob({ x: 0, y: 0 });
     apply(0, 0);
+    flightStick.bank = 0;
+    flightStick.pitch = 0;
   };
+  // switching between walking and flying (or leaving) lets go of everything
+  useEffect(
+    () => () => {
+      flightStick.bank = 0;
+      flightStick.pitch = 0;
+      for (const k of held.current) heldKeys.delete(k);
+      held.current = new Set();
+    },
+    [mode],
+  );
 
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -129,6 +146,61 @@ function TapButton({ label, onTap, accent, children }: { label: string; onTap: (
   );
 }
 
+/** Throttle lever: drag up for more power. It stays where you leave it. */
+function ThrottleLever({ runtime }: { runtime: RefObject<Runtime> }) {
+  const [value, setValue] = useState(() => runtime.current.flight.throttle);
+  const track = useRef<HTMLDivElement>(null);
+  const dragging = useRef<number | null>(null);
+
+  // follow the real throttle (portal exits and crash restarts reset it)
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (dragging.current === null) setValue(runtime.current.flight.throttle);
+    }, 120);
+    return () => clearInterval(id);
+  }, [runtime]);
+
+  const set = (clientY: number) => {
+    const r = track.current?.getBoundingClientRect();
+    if (!r) return;
+    const v = Math.max(0, Math.min(1, (r.bottom - clientY) / r.height));
+    const snapped = v < 0.05 ? 0 : v > 0.95 ? 1 : v;
+    runtime.current.flight.throttle = snapped;
+    setValue(snapped);
+  };
+
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div
+        ref={track}
+        role="slider"
+        aria-label="Throttle. Drag up for more power; all the way down brakes on the ground."
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(value * 100)}
+        className="pointer-events-auto relative h-36 w-14 touch-none rounded-2xl border border-line bg-surface/60 backdrop-blur-sm"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          dragging.current = e.pointerId;
+          set(e.clientY);
+        }}
+        onPointerMove={(e) => {
+          if (dragging.current === e.pointerId) set(e.clientY);
+        }}
+        onPointerUp={() => (dragging.current = null)}
+        onPointerCancel={() => (dragging.current = null)}
+      >
+        <div className="absolute inset-x-2 bottom-2 rounded-xl bg-accent/45" style={{ height: `calc(${value} * (100% - 1rem))` }} />
+        <div
+          className="absolute inset-x-1 h-5 rounded-lg border-2 border-frost-200/70 bg-frost-200/40 shadow-lg"
+          style={{ bottom: `calc(${value} * (100% - 1.25rem))` }}
+        />
+      </div>
+      <span className="text-[10px] font-bold uppercase tracking-wider text-text drop-shadow">Throttle</span>
+    </div>
+  );
+}
+
 /** Drag anywhere on the right side of the screen to look / steer. */
 function LookPad() {
   const last = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -152,7 +224,7 @@ function LookPad() {
   );
 }
 
-export default function TouchControls({ mode, canDrop, canLand }: Props) {
+export default function TouchControls({ runtime, mode, canDrop, canLand }: Props) {
   return (
     <div className="pointer-events-none absolute inset-0 z-10 select-none">
       <LookPad />
@@ -169,14 +241,6 @@ export default function TouchControls({ mode, canDrop, canLand }: Props) {
           </>
         ) : (
           <>
-            <div className="flex flex-col gap-3">
-              <HoldButton code="KeyW" label="More throttle">
-                Faster
-              </HoldButton>
-              <HoldButton code="KeyS" label="Less throttle (brake on the ground)">
-                Slower
-              </HoldButton>
-            </div>
             {canLand && (
               <TapButton label="Get out of the sleigh (once stopped)" onTap={() => tapKey("KeyE", "e")} accent>
                 Get out
@@ -187,6 +251,7 @@ export default function TouchControls({ mode, canDrop, canLand }: Props) {
                 Drop
               </TapButton>
             )}
+            <ThrottleLever runtime={runtime} />
           </>
         )}
       </div>

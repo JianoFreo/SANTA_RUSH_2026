@@ -12,7 +12,7 @@ import { useFrame } from "@react-three/fiber";
 import { Vector3, type Group, type Mesh } from "three";
 import type { FlightStart, Runtime } from "../../../interface/Game";
 import { useKeyboard } from "../../../hooks/useKeyboard";
-import { takeLook } from "../../../lib/input";
+import { flightStick, takeLook } from "../../../lib/input";
 import { FlyingSleigh } from "./WorldCanvas/Landmarks/Sleigh";
 
 type Box = { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -100,6 +100,9 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
       if (k.has("KeyD") || k.has("ArrowRight")) bankIn -= 1;
       if (k.has("Space")) pitchIn += 1;
       if (k.has("ShiftLeft") || k.has("ShiftRight") || k.has("KeyC")) pitchIn -= 1;
+      // the touch flight stick is analog: a small push banks gently
+      if (Math.abs(flightStick.bank) > 0.05) bankIn = flightStick.bank;
+      if (Math.abs(flightStick.pitch) > 0.05) pitchIn = flightStick.pitch;
       keyBank = bankIn !== 0;
       keyPitch = pitchIn !== 0;
       // mouse aim: move the aim point, the autopilot below flies toward it
@@ -121,6 +124,7 @@ export default function SleighFlight({ runtime, active, start, floorAt, ceiling,
       const target = f.throttle * MAX_SPEED;
       f.speed += (target - f.speed) * 0.45 * dt;
       f.speed -= 1.2 * dt; // rolling friction
+      if (f.throttle < 0.05) f.speed -= 5 * dt; // throttle closed: wheel brakes
       if (active && (k.has("KeyS") || k.has("ArrowDown")) && f.throttle === 0) f.speed -= 14 * dt; // brakes
       f.speed = Math.max(0, f.speed);
       f.heading += bankIn * 0.9 * dt * Math.min(1, f.speed / 5);
