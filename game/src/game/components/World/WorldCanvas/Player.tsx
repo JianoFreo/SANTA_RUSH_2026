@@ -38,6 +38,10 @@ const RADIUS = 0.6;
 const TALK_RADIUS = 3.6;
 const PICKUP_RADIUS = 1.9;
 const VILLAGER_RADIUS = 0.5;
+/** Sideways camera offset (m) for the over-the-shoulder view. */
+const SHOULDER = 1.05;
+/** How far ahead of Santa the camera aims (m). */
+const LOOK_AHEAD = 2.5;
 
 function angleLerp(a: number, b: number, t: number) {
   let d = b - a;
@@ -53,7 +57,7 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
   const gl = useThree((s) => s.gl);
 
   const vel = useRef({ x: 0, y: 0, z: 0 });
-  const cam = useRef({ pitch: 0.38, dist: 10, effective: 10, dragging: false, lastX: 0, lastY: 0 });
+  const cam = useRef({ pitch: 0.24, dist: 6.5, effective: 6.5, dragging: false, lastX: 0, lastY: 0 });
   const camLook = useRef(new Vector3());
   const camPos = useRef(new Vector3());
   const nearest = useRef<string | null>(null);
@@ -86,7 +90,7 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      c.dist = Math.min(24, Math.max(4.5, c.dist + e.deltaY * 0.01));
+      c.dist = Math.min(18, Math.max(3.5, c.dist + e.deltaY * 0.01));
     };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
@@ -226,13 +230,19 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
     // pull the camera in until nothing (canopy, wall) is in the way
     const hx = Math.sin(yaw) * Math.cos(c.pitch);
     const hz = Math.cos(yaw) * Math.cos(c.pitch);
+    // over-the-shoulder (GTA-style): orbit a point to Santa's right, so he stands
+    // left of centre and the view ahead stays clear
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
+    const sx = p.x + rightX * SHOULDER;
+    const sz = p.z + rightZ * SHOULDER;
     // walk out along the sightline: walls and trunks pull the camera in,
     // canopies in the way are collected and hidden by <Forest>
     let dist = c.dist;
     const hidden = rt.occludedTrees;
     hidden.clear();
     for (let d = 0.8; d <= c.dist; d += 0.6) {
-      if (blocksCamera(p.x + hx * d, p.z + hz * d, grid, hidden)) {
+      if (blocksCamera(sx + hx * d, sz + hz * d, grid, hidden)) {
         dist = Math.max(2.5, d - 0.6);
         break;
       }
@@ -241,15 +251,19 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
     c.effective = dist < c.effective ? dist : c.effective + (dist - c.effective) * Math.min(1, dt * 3);
     dist = c.effective;
     const target = camPos.current.set(
-      p.x + hx * dist,
-      p.y + 1.8 + Math.sin(c.pitch) * dist,
-      p.z + hz * dist,
+      sx + hx * dist,
+      p.y + 1.9 + Math.sin(c.pitch) * dist,
+      sz + hz * dist,
     );
     const floor = heightAt(target.x, target.z) + 0.8;
     if (target.y < floor) target.y = floor;
     const follow = 1 - Math.exp(-dt * 10);
     state.camera.position.lerp(target, follow);
-    camLook.current.lerp(new Vector3(p.x, p.y + 1.7, p.z), 1 - Math.exp(-dt * 14));
+    // aim point: beside the shoulder and a little ahead, so the frame leads the way
+    camLook.current.lerp(
+      new Vector3(sx - Math.sin(yaw) * LOOK_AHEAD, p.y + 1.75, sz - Math.cos(yaw) * LOOK_AHEAD),
+      1 - Math.exp(-dt * 14),
+    );
     state.camera.lookAt(camLook.current);
 
     // ------------------------------------------------------- interaction

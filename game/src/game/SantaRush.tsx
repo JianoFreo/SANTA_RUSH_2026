@@ -601,7 +601,7 @@ export default function SantaRush() {
 
   // desktop mouse-aim: cursor captured while playing, freed for dialogue and menus
   const aiming = !isPhone && (page === "play" || page === "city") && !dialogue;
-  const mouseLocked = usePointerLock(aiming);
+  const { locked: mouseLocked, requestLock } = usePointerLock(aiming);
 
   const nearestVillager = useMemo(() => (nearest ? villagerById(nearest) : undefined), [nearest, villagerById]);
   const delivered = useMemo(() => new Set(run?.delivered_houses ?? []), [run?.delivered_houses]);
@@ -702,9 +702,17 @@ export default function SantaRush() {
       )}
       {aiming && !mouseLocked && (
         <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center">
-          <div className="panel px-3 py-1.5 text-xs text-text-muted">
-            Click the world to aim with your mouse · <span className="keycap !h-5 text-[10px]">Ctrl</span> or{" "}
-            <span className="keycap !h-5 text-[10px]">Esc</span> frees the cursor
+          <div className="panel pointer-events-auto flex items-center gap-2 px-3 py-1.5 text-xs text-text-muted">
+            <span>
+              Press <span className="keycap !h-5 text-[10px]">Ctrl</span> to aim with the mouse
+            </span>
+            <button
+              type="button"
+              onClick={requestLock}
+              className="rounded-md border border-line bg-surface-raised px-2 py-0.5 font-semibold text-text hover:border-accent/60"
+            >
+              Aim
+            </button>
           </div>
         </div>
       )}
