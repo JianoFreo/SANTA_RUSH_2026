@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { addLook } from "../lib/input";
 
-function lock() {
+/** Capture the cursor on the game canvas (needs a user gesture: a click or key press). */
+export function lock() {
   const canvas = document.querySelector("canvas");
   if (!canvas || document.pointerLockElement) return;
   try {

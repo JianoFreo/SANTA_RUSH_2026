@@ -35,7 +35,7 @@ import TouchControls from "./components/Touch/TouchControls";
 import RotatePhone from "./components/Touch/RotatePhone";
 import { useDevice } from "../hooks/useDevice";
 import { usePointerLock } from "../hooks/usePointerLock";
-import { toggleFullscreen } from "../hooks/useFullscreen";
+import { setAimAllowed, toggleFullscreen } from "../hooks/useFullscreen";
 
 const WorldCanvas = lazy(() => import("./components/World/WorldCanvas"));
 const CityCanvas = lazy(() => import("./components/City/CityCanvas"));
@@ -945,7 +945,8 @@ export default function SantaRush() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (e.code === "KeyM") toggleMute();
+      // (M shows/hides the menu now: sound is toggled from the menu's Sound button)
+      if (isPhone && e.code === "KeyM") toggleMute();
       if (page === "city") {
         if (e.code === "KeyE" || e.code === "Enter") cityAction();
         return;
@@ -970,7 +971,7 @@ export default function SantaRush() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [page, flightStart, dialogue, nearest, nearSleigh, nearRide, choose, openDialogue, toggleMute, cityAction, boardSleigh, land]);
+  }, [page, flightStart, dialogue, nearest, nearSleigh, nearRide, choose, openDialogue, toggleMute, cityAction, boardSleigh, land, isPhone]);
 
   // walking away ends the conversation
   useEffect(() => {
@@ -992,6 +993,10 @@ export default function SantaRush() {
   // desktop mouse-aim: cursor captured while playing, freed for dialogue and menus
   const aiming = !isPhone && (page === "play" || page === "city") && !dialogue;
   const { locked: mouseLocked, requestLock } = usePointerLock(aiming);
+  // going full screen on PC captures the cursor for mouse-aim when it's allowed
+  useEffect(() => {
+    setAimAllowed(aiming);
+  }, [aiming]);
 
   // the "press Ctrl to aim" hint shows once per switch into play/city, then fades out
   const [aimHint, setAimHint] = useState<"shown" | "fading" | "hidden">("hidden");
