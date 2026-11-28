@@ -1,6 +1,6 @@
 import type { LeaderboardRow, World } from "../../interface/World";
 import Leaderboard from "../components/Leaderboard";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import AuthForm from "./TitleScreen/AuthForm";
 import SantaCustomizer from "./TitleScreen/SantaCustomizer";
 import type { SantaLook } from "../../interface/Look";
@@ -24,6 +24,16 @@ interface Props {
 
 export default function TitleScreen({ world, username, lobby, leaderboard, busy, error, onSignUp, onLogin, onPlay, onSignOut, onSaveLook }: Props) {
   const full = lobby ? lobby.playing >= lobby.max : false;
+  // after a few seconds of "Connecting...", explain the wait (a sleeping server)
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const t = setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(t);
+  }, [busy]);
   const myLook = useMyLook();
   const [dressing, setDressing] = useState<SantaLook | null>(null);
   const [saving, setSaving] = useState(false);
@@ -123,6 +133,11 @@ export default function TitleScreen({ world, username, lobby, leaderboard, busy,
           </div>
         ) : (
           <AuthForm busy={busy} onSignUp={onSignUp} onLogin={onLogin} />
+        )}
+        {slow && !error && (
+          <p className="mt-3 max-w-sm text-xs leading-relaxed text-text-muted" aria-live="polite">
+            Still connecting... the village server may be waking up (it naps when nobody is playing). This can take up to a minute.
+          </p>
         )}
         {error && <p className="mt-3 text-sm text-danger">{error}</p>}
 

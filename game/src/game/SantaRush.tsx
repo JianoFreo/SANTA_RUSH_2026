@@ -8,6 +8,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { apiErrorMessage, apiStatus } from "../lib/axios";
+import { untilAwake, WAKE_LIMIT_MS } from "../lib/wake";
 import { session } from "../lib/session";
 import { connectRealtime, type RealtimeConnection } from "../services/realtime/connectRealtime";
 import { groundAt } from "../utils/terrain";
@@ -116,6 +117,8 @@ export default function SantaRush() {
   const [world, setWorld] = useState<World | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** When the first load started waiting on a sleeping server (shows "waking up" + a timer). */
+  const [wakingSince, setWakingSince] = useState<number | null>(null);
   const [username, setUsername] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -199,9 +202,20 @@ export default function SantaRush() {
   const loadData = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
-    const [w, lb, lo] = await Promise.allSettled([gameApi.getWorld(), gameApi.getLeaderboard(), gameApi.getLobby()]);
-    if (w.status === "fulfilled") setWorld(w.value);
-    else setLoadError(apiErrorMessage(w.reason, "Could not load the village"));
+    setWakingSince(null);
+    // the world first, patiently: a free-tier server may still be waking up
+    const started = Date.now();
+    try {
+      const w = await untilAwake(gameApi.getWorld, () => setWakingSince(started));
+      setWorld(w);
+    } catch (error) {
+      setLoadError(apiErrorMessage(error, "Could not load the village"));
+      setWakingSince(null);
+      setLoading(false);
+      return;
+    }
+    setWakingSince(null);
+    const [lb, lo] = await Promise.allSettled([gameApi.getLeaderboard(), gameApi.getLobby()]);
     if (lb.status === "fulfilled") setLeaderboard(lb.value);
     if (lo.status === "fulfilled") setLobby({ playing: lo.value.playing.length, queued: lo.value.queued, max: lo.value.max });
     if (session.get()) {
@@ -339,6 +353,18 @@ export default function SantaRush() {
     [enterWorld, disconnect, refreshLeaderboard, setPage, toast],
   );
 
+  // the socket keeps retrying while the server wakes; give up eventually instead of
+  // leaving "Connecting..." up forever
+  useEffect(() => {
+    if (!authBusy) return;
+    const t = setTimeout(() => {
+      disconnect();
+      setAuthBusy(false);
+      setAuthError("The village server didn't answer. It may still be waking up: press Play to try again.");
+    }, WAKE_LIMIT_MS + 30_000);
+    return () => clearTimeout(t);
+  }, [authBusy, disconnect]);
+
   const play = useCallback(() => {
     const token = session.get();
     if (!token) return;
@@ -353,7 +379,10 @@ export default function SantaRush() {
       setAuthBusy(true);
       setAuthError(null);
       try {
-        const res = kind === "sign-up" ? await gameApi.signUp(name, password, look ?? DEFAULT_LOOK) : await gameApi.login(name, password);
+        const res =
+          kind === "sign-up"
+            ? await untilAwake(() => gameApi.signUp(name, password, look ?? DEFAULT_LOOK), undefined, { safeToRepeat: false })
+            : await untilAwake(() => gameApi.login(name, password));
         session.set(res.token);
         setUsername(res.save.username);
         setMyLook(res.save.look);
@@ -1032,7 +1061,7 @@ export default function SantaRush() {
   const delivered = useMemo(() => new Set(run?.delivered_houses ?? []), [run?.delivered_houses]);
 
   // ------------------------------------------------------------------ render
-  if (!world) return <LoadingScreen error={loadError} loading={loading} onRetry={loadData} />;
+  if (!world) return <LoadingScreen error={loadError} loading={loading} onRetry={loadData} wakingSince={wakingSince} />;
 
   return (
     <div className="relative h-full w-full select-none">

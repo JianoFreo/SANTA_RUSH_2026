@@ -15,32 +15,23 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/React_19-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 19" />
-  <img src="https://img.shields.io/badge/TypeScript_7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7" />
-  <img src="https://img.shields.io/badge/Three.js-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js" />
-  <img src="https://img.shields.io/badge/React_Three_Fiber_9-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="React Three Fiber 9" />
-  <img src="https://img.shields.io/badge/Drei_10-000000?style=flat-square" alt="Drei 10" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
-
+  <img src="https://img.shields.io/badge/version-1.0.0-orange" alt="version: 1.0.0" />
+  <img src="https://img.shields.io/badge/react-19-blue" alt="react: 19" />
+  <img src="https://img.shields.io/badge/three.js-0.187-blue" alt="three.js: 0.187" />
+  <img src="https://img.shields.io/badge/typescript-7-blue" alt="typescript: 7" />
+  <img src="https://img.shields.io/badge/express-5-brightgreen" alt="express: 5" />
+  <img src="https://img.shields.io/badge/websockets-realtime-brightgreen" alt="websockets: realtime" />
+  <img src="https://img.shields.io/badge/database-postgresql-brightgreen" alt="database: postgresql" />
+  <img src="https://img.shields.io/badge/players-multiplayer-brightgreen" alt="players: multiplayer" />
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Node.js-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js" />
-  <img src="https://img.shields.io/badge/Express_5-000000?style=flat-square&logo=express&logoColor=white" alt="Express 5" />
-  <img src="https://img.shields.io/badge/WebSockets-010101?style=flat-square&logo=socketdotio&logoColor=white" alt="WebSockets" />
-  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL" />
-  <img src="https://img.shields.io/badge/PGlite-336791?style=flat-square" alt="PGlite" />
-  <img src="https://img.shields.io/badge/JWT-000000?style=flat-square&logo=jsonwebtokens&logoColor=white" alt="JWT" />
-
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Open_World-228B22?style=flat-square" alt="Open World" />
-  <img src="https://img.shields.io/badge/3D_Game-4682B4?style=flat-square" alt="3D Game" />
-  <img src="https://img.shields.io/badge/Online_Multiplayer-8A2BE2?style=flat-square" alt="Online Multiplayer" />
-  <img src="https://img.shields.io/badge/Sleigh_Flight-B22222?style=flat-square" alt="Sleigh Flight" />
-  <img src="https://img.shields.io/badge/Procedural_Graphics-CB6CE6?style=flat-square" alt="Procedural Graphics" />
-  <img src="https://img.shields.io/badge/Mobile_Touch_Controls-FF8C00?style=flat-square" alt="Mobile Touch Controls" />
+  <img src="https://img.shields.io/badge/react--three--fiber-9-blueviolet" alt="react-three-fiber: 9" />
+  <img src="https://img.shields.io/badge/drei-10-blueviolet" alt="drei: 10" />
+  <img src="https://img.shields.io/badge/post--processing-bloom%20%2B%20AO-blueviolet" alt="post-processing: bloom + AO" />
+  <img src="https://img.shields.io/badge/lighting-HDRI-blueviolet" alt="lighting: HDRI" />
+  <img src="https://img.shields.io/badge/characters-SDF%20sculpted-blueviolet" alt="characters: SDF sculpted" />
+  <img src="https://img.shields.io/badge/world-procedural%203D-blueviolet" alt="world: procedural 3D" />
 </p>
 
 <p align="center">
