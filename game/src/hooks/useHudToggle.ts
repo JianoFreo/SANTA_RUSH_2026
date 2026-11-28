@@ -11,7 +11,7 @@ interface Options {
   onChange?: (visible: boolean) => void;
 }
 
-export function useHudToggle(code: "KeyM" | "Tab", { enabled, onChange }: Options) {
+export function useHudToggle(code: "KeyM", { enabled, onChange }: Options) {
   const { active: fullscreen } = useFullscreen();
   const [visible, setVisible] = useState(!fullscreen);
   const current = useRef(visible);

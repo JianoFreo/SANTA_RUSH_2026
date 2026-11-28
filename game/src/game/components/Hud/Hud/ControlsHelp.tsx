@@ -9,8 +9,7 @@ const ROWS: Array<[string[], string]> = [
   [["Esc"], "Free the cursor"],
   [["Q", "R"], "Turn camera"],
   [["Wheel"], "Zoom"],
-  [["H"], "Collapse side panels"],
-  [["Tab"], "Show / hide side panels"],
+  [["Tab"], "Side panels: full / icons"],
   [["M"], "Show / hide this menu"],
   [["F"], "Full screen (aims with the mouse)"],
 ];
