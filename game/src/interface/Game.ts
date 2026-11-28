@@ -1,3 +1,4 @@
+import type { SantaLook } from "./Look";
 // Client-only game types shared between the 3D world and the HUD.
 
 export type GamePage = "title" | "queue" | "play" | "city" | "summary";
@@ -59,6 +60,7 @@ export interface RemotePlayer {
   mode: "walk" | "fly" | "ride";
   /** mode "ride": whose sleigh. */
   ride?: string;
+  look: SantaLook;
   /** Latest pose from the server. */
   target: { x: number; y: number; z: number; h: number; s: number };
   /** What we draw (eases toward target). */

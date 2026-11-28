@@ -55,7 +55,7 @@ function SculptedMrsClaus({ color, motion }: Props) {
       </group>
       <group ref={head} position={[0, 1.74, 0]}>
         <Sculpt id="clausHead" />
-        <Eyes spread={0.15} size={0.035} position={[0, 0.03, 0.205]} iris="#5a7aa0" />
+        <Eyes spread={0.15} size={0.035} position={[0, 0.03, 0.205]} iris="#5a7aa0" lid="#efc3a2" />
         {/* round wire spectacles */}
         {[-1, 1].map((s) => (
           <mesh key={s} material={gold} position={[s * 0.075, 0.03, 0.24]}>

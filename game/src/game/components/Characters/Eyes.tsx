@@ -92,7 +92,7 @@ export default function Eyes({ spread, size, position, iris = "#3b5a7a", lid = "
           {/* upper lid: hinged at the top of the eye, drops over it on a blink */}
           <group position={[0, size * 1.2, 0]}>
             <group ref={(g) => void (lids.current[i] = g)} visible={false}>
-              <mesh material={mats.lid} position={[0, -size * 1.2, 0]} scale={[1.12, 1.3, 0.8]}>
+              <mesh material={mats.lid} position={[0, -size * 1.2, 0]} scale={[1.12, 1.3, 0.98]}>
                 <sphereGeometry args={[size * 1.02, 16, 12]} />
               </mesh>
             </group>

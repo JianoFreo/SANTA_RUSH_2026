@@ -1,4 +1,5 @@
 import type { QuestStatus } from "./World";
+import type { SantaLook } from "./Look";
 
 /** Mirrors Save in server/src/types/world.types.ts. */
 export interface Save {
@@ -12,6 +13,8 @@ export interface Save {
   /** Gifts in the sack, ready to deliver in the city. */
   gifts: number;
   position: { x: number; z: number; heading: number };
+  /** Outfit and face colours. */
+  look: SantaLook;
   total_delivered: number;
   best_run: number;
 }

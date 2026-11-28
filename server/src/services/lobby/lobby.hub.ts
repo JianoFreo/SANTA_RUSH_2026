@@ -8,10 +8,12 @@
 import type { WebSocket } from "ws";
 import { ENV } from "../../config/env.js";
 import type { Mode, PlayerPose, Scene, ServerMessage } from "../../types/realtime.types.js";
+import { DEFAULT_LOOK, type SantaLook } from "../../types/look.types.js";
 
 interface Session {
   player_id: string;
   username: string;
+  look: SantaLook;
   socket: WebSocket | null;
   status: "playing" | "queued";
   pose: PlayerPose | null;
@@ -48,8 +50,17 @@ class Lobby {
     this.queue = [];
   }
 
+  /** A player changed their outfit: everyone sees it on the next snapshot. */
+  setLook(playerId: string, look: SantaLook): void {
+    const s = this.sessions.get(playerId);
+    if (!s) return;
+    s.look = look;
+    if (s.pose) s.pose.look = look;
+  }
+
   // ------------------------------------------------------------- membership
-  connect(player: { player_id: string; username: string }, socket: WebSocket): void {
+  connect(player: { player_id: string; username: string; look?: SantaLook }, socket: WebSocket): void {
+    const look = player.look ?? DEFAULT_LOOK;
     let s = this.sessions.get(player.player_id);
     let fresh = false;
     if (s) {
@@ -59,6 +70,8 @@ class Lobby {
         s.socket.close();
       }
       s.socket = socket;
+      s.look = look;
+      if (s.pose) s.pose.look = look;
       s.droppedAt = null;
       s.lastInput = Date.now();
     } else {
@@ -66,6 +79,7 @@ class Lobby {
       s = {
         player_id: player.player_id,
         username: player.username,
+        look,
         socket,
         status: free ? "playing" : "queued",
         pose: null,
@@ -133,7 +147,7 @@ class Lobby {
       const prev = s.pose;
       const moved = !prev || Math.hypot(prev.x - p.x, prev.z - p.z) > 0.05 || Math.abs(prev.y - p.y) > 0.05 || Math.abs(prev.h - p.h) > 0.05;
       if (moved) s.lastInput = Date.now();
-      s.pose = { id: s.player_id, name: s.username, ...p };
+      s.pose = { id: s.player_id, name: s.username, ...p, look: s.look };
     }
   }
 
@@ -193,6 +207,7 @@ class Lobby {
   admitForTest(player: { player_id: string; username: string }): void {
     this.sessions.set(player.player_id, {
       ...player,
+      look: DEFAULT_LOOK,
       socket: null,
       status: "playing",
       pose: null,

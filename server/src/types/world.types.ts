@@ -1,3 +1,4 @@
+import type { SantaLook } from "./look.types.js";
 // Domain types for the village. The server is the single source of truth for
 // world content (like TABLES in TechCare's db.ts); the client mirrors these in
 // game/src/interface/.
@@ -126,6 +127,8 @@ export interface Save {
   /** Gifts in the sack, ready to deliver in the city. */
   gifts: number;
   position: { x: number; z: number; heading: number };
+  /** Outfit and face colours. */
+  look: SantaLook;
   total_delivered: number;
   best_run: number;
 }

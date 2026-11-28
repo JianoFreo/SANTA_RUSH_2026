@@ -2,6 +2,7 @@
 // player in the air (village -> portal, and over the city).
 import ReindeerModel from "../../../Characters/ReindeerModel";
 import SantaModel from "../../../Characters/SantaModel";
+import type { SantaLook } from "../../../../../interface/Look";
 import { useMotion } from "../../../Characters/motion";
 import { GiftBox } from "./Toys";
 import Sculpt from "../../../Characters/sculpt/Sculpt";
@@ -80,14 +81,24 @@ export default function Sleigh({ parked, lanterns, sackFill, taken }: Props) {
 }
 
 /** A sleigh in the air: hull, Santa at the reins and a galloping team. */
-export function FlyingSleigh({ sackFill = 0.5, empty = false }: { sackFill?: number; /** Parked, Santa out walking. */ empty?: boolean }) {
+export function FlyingSleigh({
+  sackFill = 0.5,
+  empty = false,
+  look,
+}: {
+  sackFill?: number;
+  /** Parked, Santa out walking. */
+  empty?: boolean;
+  /** The driver's outfit (defaults to this player's). */
+  look?: SantaLook;
+}) {
   const santaMotion = useMotion();
   return (
     <group>
       <SleighBody lanterns sackFill={sackFill} />
       {!empty && (
         <group position={[0, 1.08, -1.0]}>
-          <SantaModel motion={santaMotion} sackFill={0} seated />
+          <SantaModel motion={santaMotion} sackFill={0} seated look={look} />
         </group>
       )}
       {[0, 1].map((row) =>

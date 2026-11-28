@@ -1,5 +1,6 @@
 // Reading and writing a player's progress (players + player_progress + run totals).
 import { query } from "../config/db.js";
+import { normalizeLook } from "../types/look.types.js";
 import type { BoardEntry, Save } from "../types/world.types.js";
 
 interface ProgressRow {
@@ -11,19 +12,20 @@ interface ProgressRow {
   collected_spawns: string[];
   gifts: number;
   position: Save["position"];
+  look: unknown;
   total_delivered: string | number | null;
   best_run: string | number | null;
 }
 
 export async function loadSave(playerId: string): Promise<Save | null> {
   const rows = await query<ProgressRow>(
-    `SELECT p.player_id, p.username, g.quests, g.completions, g.inventory, g.collected_spawns, g.gifts, g.position,
+    `SELECT p.player_id, p.username, g.quests, g.completions, g.inventory, g.collected_spawns, g.gifts, g.position, p.look,
             COALESCE(SUM(r.delivered), 0) AS total_delivered, COALESCE(MAX(r.delivered), 0) AS best_run
        FROM players p
        JOIN player_progress g ON g.player_id = p.player_id
        LEFT JOIN city_runs r ON r.player_id = p.player_id
       WHERE p.player_id = $1
-      GROUP BY p.player_id, p.username, g.player_id`,
+      GROUP BY p.player_id, p.username, p.look, g.player_id`,
     [playerId],
   );
   const r = rows[0];
@@ -37,6 +39,7 @@ export async function loadSave(playerId: string): Promise<Save | null> {
     collected_spawns: r.collected_spawns ?? [],
     gifts: Number(r.gifts),
     position: r.position,
+    look: normalizeLook(r.look),
     total_delivered: Number(r.total_delivered ?? 0),
     best_run: Number(r.best_run ?? 0),
   };

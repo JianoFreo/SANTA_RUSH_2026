@@ -2,6 +2,9 @@ import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import { isUniqueViolation, query } from "../../config/db.js";
 import { loadSave } from "../../services/progress.service.js";
+import { lobby } from "../../services/lobby/index.js";
+import { normalizeLook } from "../../types/look.types.js";
+import type { TokenPayload } from "../../utils/token.js";
 import { generatePlayerId } from "../../utils/generateId.js";
 import { signToken } from "../../utils/token.js";
 import { cleanPassword, cleanUsername, usernameKey } from "../../utils/validation.js";
@@ -49,16 +52,18 @@ export async function signUp(
     return;
   }
 
+  const look = normalizeLook(req.body?.look);
   const hash = await bcrypt.hash(password, SALT_ROUNDS);
   // the id generator can collide with a sign-up in the same instant: retry a few times
   for (let attempt = 0; attempt < 4; attempt++) {
     const playerId = await generatePlayerId();
     try {
-      await query("INSERT INTO players (player_id, username, username_key, password_hash) VALUES ($1, $2, $3, $4)", [
+      await query("INSERT INTO players (player_id, username, username_key, password_hash, look) VALUES ($1, $2, $3, $4, $5::jsonb)", [
         playerId,
         username,
         usernameKey(username),
         hash,
+        JSON.stringify(look),
       ]);
       await query("INSERT INTO player_progress (player_id) VALUES ($1)", [playerId]);
       const save = await loadSave(playerId);
@@ -110,4 +115,25 @@ export async function login(
   await query("UPDATE players SET last_seen_at = NOW() WHERE player_id = $1", [player.player_id]);
   const save = await loadSave(player.player_id);
   res.status(200).json({ message: "Welcome back", token: signToken({ player_id: player.player_id, username: player.username }), save: save! });
+}
+
+/** Re-dress your Santa. Other players see the new look on their next snapshot. */
+export async function updateLook(
+  req: Request<unknown, unknown, dto.updateLook.body>,
+  res: Response<dto.updateLook.response | dto.updateLook.error, { player: TokenPayload }>,
+): Promise<void> {
+  if (!req.body?.look || typeof req.body.look !== "object") {
+    res.status(400).json({ message: "look needs the outfit colours" });
+    return;
+  }
+  const look = normalizeLook(req.body.look);
+  const playerId = res.locals.player.player_id;
+  await query("UPDATE players SET look = $2::jsonb WHERE player_id = $1", [playerId, JSON.stringify(look)]);
+  lobby.setLook(playerId, look);
+  const save = await loadSave(playerId);
+  if (!save) {
+    res.status(404).json({ message: "Player not found. Please sign up again." });
+    return;
+  }
+  res.status(200).json({ message: "Looking sharp", save });
 }

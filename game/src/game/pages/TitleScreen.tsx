@@ -1,6 +1,10 @@
 import type { LeaderboardRow, World } from "../../interface/World";
 import Leaderboard from "../components/Leaderboard";
+import { useState } from "react";
 import AuthForm from "./TitleScreen/AuthForm";
+import SantaCustomizer from "./TitleScreen/SantaCustomizer";
+import type { SantaLook } from "../../interface/Look";
+import { useMyLook } from "../myLook";
 
 interface Props {
   world: World;
@@ -10,14 +14,28 @@ interface Props {
   leaderboard: LeaderboardRow[];
   busy: boolean;
   error: string | null;
-  onSignUp: (name: string, password: string) => void;
+  onSignUp: (name: string, password: string, look: SantaLook) => void;
+  /** Saves a new outfit for the signed-in player; resolves to an error message, if any. */
+  onSaveLook: (look: SantaLook) => Promise<string | null>;
   onLogin: (name: string, password: string) => void;
   onPlay: () => void;
   onSignOut: () => void;
 }
 
-export default function TitleScreen({ world, username, lobby, leaderboard, busy, error, onSignUp, onLogin, onPlay, onSignOut }: Props) {
+export default function TitleScreen({ world, username, lobby, leaderboard, busy, error, onSignUp, onLogin, onPlay, onSignOut, onSaveLook }: Props) {
   const full = lobby ? lobby.playing >= lobby.max : false;
+  const myLook = useMyLook();
+  const [dressing, setDressing] = useState<SantaLook | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [lookError, setLookError] = useState<string | null>(null);
+  const saveLook = async () => {
+    if (!dressing) return;
+    setSaving(true);
+    const err = await onSaveLook(dressing);
+    setSaving(false);
+    setLookError(err);
+    if (!err) setDressing(null);
+  };
 
   return (
     <main className="absolute inset-0 flex items-center justify-between gap-8 overflow-y-auto bg-linear-to-r from-night-950/90 via-night-950/55 to-transparent px-[7vw] py-6">
@@ -66,6 +84,42 @@ export default function TitleScreen({ world, username, lobby, leaderboard, busy,
                 Not you? Log out
               </button>
             </div>
+            {dressing ? (
+              <div className="w-full border-t border-line pt-3">
+                <SantaCustomizer value={dressing} onChange={setDressing} />
+                {lookError && <p className="mt-2 text-xs text-danger">{lookError}</p>}
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDressing(null)}
+                    disabled={saving}
+                    className="min-h-10 rounded-lg border border-line px-4 text-sm font-semibold text-text-muted hover:text-text disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void saveLook()}
+                    disabled={saving}
+                    className="min-h-10 flex-1 rounded-lg bg-accent px-4 text-sm font-bold text-night-950 hover:bg-accent-strong disabled:opacity-50"
+                  >
+                    {saving ? "Saving..." : "Save outfit"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setLookError(null);
+                  setDressing(myLook);
+                }}
+                className="flex min-h-9 items-center gap-2 text-xs font-semibold text-text-muted transition hover:text-text"
+              >
+                <span aria-hidden className="h-3 w-3 rounded-full border border-line" style={{ background: myLook.coat }} />
+                Change outfit
+              </button>
+            )}
           </div>
         ) : (
           <AuthForm busy={busy} onSignUp={onSignUp} onLogin={onLogin} />
