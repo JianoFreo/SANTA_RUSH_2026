@@ -42,13 +42,14 @@ export interface HudProps {
   online: string[];
   /** Phone layout: touch controls, panels start collapsed, no keyboard help. */
   isPhone?: boolean;
-  onLogout: () => void;
+  /** Leave the world for the title screen (still signed in). */
+  onHome: () => void;
   /** A cottage door within reach (E opens / closes it). */
   door?: { open: boolean } | null;
   onDoor?: () => void;
 }
 
-export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false, onLogout, delivering, door = null, onDoor }: HudProps) {
+export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false, onHome, delivering, door = null, onDoor }: HudProps) {
   const [helpOpen, setHelpOpen] = useState(false);
   // PC: M shows/hides the menu buttons (hidden in full screen; Tab switches the side
   // panels between full and the icon rail, inside SidePanels). Opening the menu frees
@@ -144,7 +145,7 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
           onToggleMute={onToggleMute}
           quality={quality}
           onToggleQuality={onToggleQuality}
-          onLogout={onLogout}
+          onHome={onHome}
           isPhone={isPhone}
           onHide={isPhone ? undefined : menu.toggle}
         />

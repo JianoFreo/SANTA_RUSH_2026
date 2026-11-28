@@ -388,17 +388,21 @@ export default function SantaRush() {
     setSave(null);
   }, [disconnect]);
 
-  /** Log out from inside the game: free the slot, forget the login, back to the title. */
-  const logout = useCallback(() => {
+  /**
+   * Home from inside the game: free the slot and go back to the title, still signed in
+   * (the title shows "Signed in as", Play, and "Not you? Log out").
+   */
+  const goHome = useCallback(() => {
     if (document.pointerLockElement) document.exitPointerLock();
-    signOut();
+    disconnect();
     setDialogue(null);
     setFlightStart(null);
     setRun(null);
     setSummary(null);
     setAuthError(null);
+    setAuthBusy(false);
     setPage("title");
-  }, [signOut, setPage]);
+  }, [disconnect, setPage]);
 
   useEffect(() => () => conn.current?.close(), []);
 
@@ -1134,7 +1138,7 @@ export default function SantaRush() {
           onBoard={() => void boardSleigh()}
           online={online}
           isPhone={isPhone}
-          onLogout={logout}
+          onHome={goHome}
           door={nearDoor && !flightStart && !riding ? { open: isDoorOpen(nearDoor) } : null}
           onDoor={() => nearDoor && toggleDoor(nearDoor)}
         />

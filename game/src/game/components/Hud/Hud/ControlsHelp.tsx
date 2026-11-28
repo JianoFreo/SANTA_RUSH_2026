@@ -21,15 +21,16 @@ interface Props {
   onToggleMute: () => void;
   quality: "high" | "low";
   onToggleQuality: () => void;
-  onLogout: () => void;
+  /** Back to the title screen, still signed in (logging out lives there). */
+  onHome: () => void;
   /** Phones: no keyboard list, and the cluster sits under the minimap (touch buttons own the corner). */
   isPhone?: boolean;
   /** PC: hide the whole cluster (also the M key). */
   onHide?: () => void;
 }
 
-export default function ControlsHelp({ open, onToggle, muted, onToggleMute, quality, onToggleQuality, onLogout, isPhone = false, onHide }: Props) {
-  // two-step so a stray click does not end the session
+export default function ControlsHelp({ open, onToggle, muted, onToggleMute, quality, onToggleQuality, onHome, isPhone = false, onHide }: Props) {
+  // two-step so a stray click does not drop you out of the world (and give up your slot)
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
     if (!confirming) return;
@@ -76,11 +77,12 @@ export default function ControlsHelp({ open, onToggle, muted, onToggleMute, qual
         )}
         <button
           type="button"
-          onClick={() => (confirming ? onLogout() : setConfirming(true))}
-          className={`panel px-3 py-1.5 text-xs font-semibold ${confirming ? "border-danger/70 text-danger" : "text-text-muted hover:text-text"}`}
+          onClick={() => (confirming ? onHome() : setConfirming(true))}
+          className={`panel px-3 py-1.5 text-xs font-semibold ${confirming ? "border-accent/70 text-accent" : "text-text-muted hover:text-text"}`}
           aria-live="polite"
+          title="Back to the title screen (you stay signed in)"
         >
-          {confirming ? "Log out? Click again" : "Log out"}
+          {confirming ? "Leave for home? Click again" : "Home"}
         </button>
         {onHide && (
           <button
