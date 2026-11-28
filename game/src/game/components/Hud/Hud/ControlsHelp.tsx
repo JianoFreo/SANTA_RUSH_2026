@@ -10,6 +10,7 @@ const ROWS: Array<[string[], string]> = [
   [["Q", "R"], "Turn camera"],
   [["Wheel"], "Zoom"],
   [["H"], "Collapse side panels"],
+  [["F"], "Full screen"],
   [["M"], "Mute sound"],
 ];
 

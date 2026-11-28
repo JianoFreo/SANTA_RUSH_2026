@@ -9,6 +9,7 @@ import InteractPrompt from "./Hud/InteractPrompt";
 import DialogueBox from "./Hud/DialogueBox";
 import Toasts from "./Hud/Toasts";
 import ControlsHelp from "./Hud/ControlsHelp";
+import FullscreenButton from "./FullscreenButton";
 import SidePanels from "./Hud/SidePanels";
 import FlightGauge from "./FlightGauge";
 
@@ -63,7 +64,10 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
             </p>
           </section>
         </SidePanels>
-        <Minimap world={world} save={save} runtime={runtime} />
+        <div className="flex items-start gap-2">
+          <FullscreenButton isPhone={isPhone} />
+          <Minimap world={world} save={save} runtime={runtime} />
+        </div>
       </div>
 
       <Toasts toasts={toasts} />

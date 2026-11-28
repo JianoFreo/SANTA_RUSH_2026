@@ -33,6 +33,7 @@ import TouchControls from "./components/Touch/TouchControls";
 import RotatePhone from "./components/Touch/RotatePhone";
 import { useDevice } from "../hooks/useDevice";
 import { usePointerLock } from "../hooks/usePointerLock";
+import { toggleFullscreen } from "../hooks/useFullscreen";
 
 const WorldCanvas = lazy(() => import("./components/World/WorldCanvas"));
 const CityCanvas = lazy(() => import("./components/City/CityCanvas"));
@@ -924,6 +925,18 @@ export default function SantaRush() {
   useEffect(() => {
     if (dialogue && nearest !== dialogue.villager_id) setDialogue(null);
   }, [nearest, dialogue]);
+
+  // F toggles full screen anywhere (except while typing, e.g. on the sign-in form)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "KeyF" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      void toggleFullscreen();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // desktop mouse-aim: cursor captured while playing, freed for dialogue and menus
   const aiming = !isPhone && (page === "play" || page === "city") && !dialogue;
