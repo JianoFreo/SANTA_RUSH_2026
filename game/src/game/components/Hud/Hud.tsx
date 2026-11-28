@@ -1,4 +1,8 @@
-import { useState, type RefObject } from "react";
+import { useCallback, useState, type RefObject } from "react";
+import { isAimAllowed, isFullscreen } from "../../../hooks/useFullscreen";
+import { useHudToggle } from "../../../hooks/useHudToggle";
+import { lock } from "../../../hooks/usePointerLock";
+import KeyHint from "./KeyHint";
 import type { DialogueAction, DialogueState, Runtime, Toast } from "../../../interface/Game";
 import type { Save } from "../../../interface/Save";
 import type { BoardEntry, Villager, World } from "../../../interface/World";
@@ -9,6 +13,7 @@ import InteractPrompt from "./Hud/InteractPrompt";
 import DialogueBox from "./Hud/DialogueBox";
 import Toasts from "./Hud/Toasts";
 import ControlsHelp from "./Hud/ControlsHelp";
+import FullscreenButton from "./FullscreenButton";
 import SidePanels from "./Hud/SidePanels";
 import FlightGauge from "./FlightGauge";
 
@@ -38,17 +43,33 @@ export interface HudProps {
   /** Phone layout: touch controls, panels start collapsed, no keyboard help. */
   isPhone?: boolean;
   onLogout: () => void;
+  /** A cottage door within reach (E opens / closes it). */
+  door?: { open: boolean } | null;
+  onDoor?: () => void;
 }
 
-export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false, onLogout, delivering }: HudProps) {
+export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false, onLogout, delivering, door = null, onDoor }: HudProps) {
   const [helpOpen, setHelpOpen] = useState(false);
+  // PC: M shows/hides the menu buttons, Tab the side panels (both hidden in full screen).
+  // Opening the menu frees the cursor so the buttons can be clicked; closing it in full
+  // screen goes back to mouse-aim.
+  const onMenuChange = useCallback((visible: boolean) => {
+    if (visible) {
+      if (document.pointerLockElement) document.exitPointerLock();
+    } else if (isFullscreen() && isAimAllowed()) {
+      lock();
+    }
+  }, []);
+  const menu = useHudToggle("KeyM", { enabled: !isPhone, onChange: onMenuChange });
+  const panels = useHudToggle("Tab", { enabled: !isPhone });
   const activeTasks = world.quests.filter((q) => save.quests[q.quest_id] === "active").length;
   const speaker = dialogue ? world.villagers.find((v) => v.villager_id === dialogue.villager_id) : undefined;
 
   return (
     <div className="pointer-events-none absolute inset-0 p-4">
       <div className="flex items-start justify-between gap-4">
-        <SidePanels gifts={save.gifts} activeTasks={activeTasks} online={online.length} defaultCollapsed={isPhone}>
+        {panels.visible ? (
+        <SidePanels gifts={save.gifts} activeTasks={activeTasks} online={online.length} defaultCollapsed={isPhone} hideKey={isPhone ? undefined : "Tab"} onHide={panels.toggle}>
           <SackMeter world={world} save={save} />
           <QuestLog world={world} save={save} board={board} />
           <section className="panel pointer-events-auto px-4 py-2.5" aria-label="Santas online">
@@ -63,7 +84,13 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
             </p>
           </section>
         </SidePanels>
-        <Minimap world={world} save={save} runtime={runtime} />
+        ) : (
+          <KeyHint keyLabel="Tab" label="Panels" onClick={panels.toggle} />
+        )}
+        <div className="flex items-start gap-2">
+          <FullscreenButton isPhone={isPhone} />
+          <Minimap world={world} save={save} runtime={runtime} />
+        </div>
       </div>
 
       <Toasts toasts={toasts} />
@@ -80,6 +107,15 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
           </div>
         ) : dialogue && speaker ? (
           <DialogueBox villager={speaker} dialogue={dialogue} onChoose={onChoose} />
+        ) : door ? (
+          <button
+            type="button"
+            onClick={onDoor}
+            className="panel pointer-events-auto flex items-center gap-3 px-4 py-2.5 text-left transition hover:border-accent/60"
+          >
+            <span className="keycap">E</span>
+            <span className="text-sm">{door.open ? "Close the door" : "Open the door"}</span>
+          </button>
         ) : nearSleigh ? (
           <button
             type="button"
@@ -105,16 +141,23 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
         )}
       </div>
 
-      <ControlsHelp
-        open={helpOpen}
-        onToggle={() => setHelpOpen((o) => !o)}
-        muted={muted}
-        onToggleMute={onToggleMute}
-        quality={quality}
-        onToggleQuality={onToggleQuality}
-        onLogout={onLogout}
-        isPhone={isPhone}
-      />
+      {menu.visible ? (
+        <ControlsHelp
+          open={helpOpen}
+          onToggle={() => setHelpOpen((o) => !o)}
+          muted={muted}
+          onToggleMute={onToggleMute}
+          quality={quality}
+          onToggleQuality={onToggleQuality}
+          onLogout={onLogout}
+          isPhone={isPhone}
+          onHide={isPhone ? undefined : menu.toggle}
+        />
+      ) : (
+        <div className="absolute bottom-4 right-4">
+          <KeyHint keyLabel="M" label="Menu" onClick={menu.toggle} />
+        </div>
+      )}
     </div>
   );
 }

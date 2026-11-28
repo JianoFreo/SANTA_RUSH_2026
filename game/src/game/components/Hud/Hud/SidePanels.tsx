@@ -12,7 +12,24 @@ interface Props {
   online: number;
   /** Used when the player has never chosen (phones start collapsed). */
   defaultCollapsed?: boolean;
+  /** PC: the key that hides the panels entirely (shown as a guide), and what it does. */
+  hideKey?: string;
+  onHide?: () => void;
   children: ReactNode;
+}
+
+function HideButton({ hideKey, onHide }: { hideKey: string; onHide: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onHide}
+      className="panel pointer-events-auto flex items-center gap-1.5 self-start px-2.5 py-1.5 text-xs font-semibold text-text-muted hover:text-text"
+      aria-label={`Hide panels (${hideKey})`}
+    >
+      Hide
+      <span className="keycap !h-5 !min-w-5 text-[10px]">{hideKey}</span>
+    </button>
+  );
 }
 
 function RailButton({ label, badge, onClick, children }: { label: string; badge: number; onClick: () => void; children: ReactNode }) {
@@ -34,7 +51,7 @@ function RailButton({ label, badge, onClick, children }: { label: string; badge:
   );
 }
 
-export default function SidePanels({ gifts, activeTasks, online, defaultCollapsed = false, children }: Props) {
+export default function SidePanels({ gifts, activeTasks, online, defaultCollapsed = false, hideKey, onHide, children }: Props) {
   const [collapsed, setCollapsed] = useState(() => {
     const saved = localStorage.getItem(KEY);
     return saved === null ? defaultCollapsed : saved === "1";
@@ -66,6 +83,7 @@ export default function SidePanels({ gifts, activeTasks, online, defaultCollapse
         <RailButton label="Santas online" badge={online} onClick={() => set(false)}>
           <PeopleIcon />
         </RailButton>
+        {hideKey && onHide && <HideButton hideKey={hideKey} onHide={onHide} />}
       </nav>
     );
   }
@@ -73,16 +91,19 @@ export default function SidePanels({ gifts, activeTasks, online, defaultCollapse
   return (
     <div className="flex w-80 max-w-[42vw] flex-col gap-3">
       {children}
-      <button
-        type="button"
-        onClick={() => set(true)}
-        className="panel pointer-events-auto flex items-center gap-1.5 self-start px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text"
-        aria-label="Collapse panels to icons (H)"
-      >
-        <ChevronLeftIcon />
-        Collapse
-        <span className="keycap !h-5 !min-w-5 text-[10px]">H</span>
-      </button>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => set(true)}
+          className="panel pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text"
+          aria-label="Collapse panels to icons (H)"
+        >
+          <ChevronLeftIcon />
+          Collapse
+          <span className="keycap !h-5 !min-w-5 text-[10px]">H</span>
+        </button>
+        {hideKey && onHide && <HideButton hideKey={hideKey} onHide={onHide} />}
+      </div>
     </div>
   );
 }

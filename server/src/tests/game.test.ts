@@ -41,6 +41,24 @@ describe("sign up", () => {
     expect(me.body.save.username).toBe("Nicholas");
   });
 
+  it("keeps the Santa look chosen at sign-up, and lets the player change it", async () => {
+    const look = { coat: "#1D3A78", hat: "#1d3a78", pants: "#1d3a78", trim: "#9fd3ff", boots: "#2b2f3a", beard: "#d8d2c6", skin: "#8d5634", eyes: "not-a-colour" };
+    const res = await request(app).post("/api/auth/sign-up").send({ username: "Frosty", password: "snowflake1", look });
+    expect(res.status).toBe(201);
+    // hex is normalised to lowercase; anything malformed falls back to the classic colour
+    expect(res.body.save.look).toMatchObject({ coat: "#1d3a78", skin: "#8d5634", eyes: "#4f7ca8" });
+
+    const plain = await signUp("Classic");
+    const me = await request(app).get("/api/auth/me").set(auth(plain.token));
+    expect(me.body.save.look.coat).toBe("#9e1220");
+
+    const changed = await request(app).patch("/api/auth/look").set(auth(plain.token)).send({ look: { ...me.body.save.look, coat: "#1f5b3a" } });
+    expect(changed.status).toBe(200);
+    expect(changed.body.save.look.coat).toBe("#1f5b3a");
+    expect((await request(app).patch("/api/auth/look").set(auth(plain.token)).send({})).status).toBe(400);
+    expect((await request(app).patch("/api/auth/look").send({ look: {} })).status).toBe(401);
+  });
+
   it("keeps usernames unique ignoring case, and validates them", async () => {
     await signUp("Comet_Fan");
     const pw = { password: "snowflake1" };

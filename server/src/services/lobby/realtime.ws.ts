@@ -8,6 +8,7 @@ import { verifyToken } from "../../utils/token.js";
 import { finite } from "../../utils/validation.js";
 import type { ClientMessage, ServerMessage } from "../../types/realtime.types.js";
 import { lobby } from "./lobby.hub.js";
+import { normalizeLook } from "../../types/look.types.js";
 
 const HELLO_TIMEOUT_MS = 5000;
 const HEARTBEAT_MS = 25_000;
@@ -62,7 +63,7 @@ export function attachRealtime(server: Server): WebSocketServer {
           socket.close(4003, "bad token");
           return;
         }
-        const rows = await query<{ username: string }>("SELECT username FROM players WHERE player_id = $1", [claims.player_id]);
+        const rows = await query<{ username: string; look: unknown }>("SELECT username, look FROM players WHERE player_id = $1", [claims.player_id]);
         if (!rows[0]) {
           reply(socket, { t: "error", message: "That player no longer exists." });
           socket.close(4004, "unknown player");
@@ -70,7 +71,7 @@ export function attachRealtime(server: Server): WebSocketServer {
         }
         authed = true;
         clearTimeout(helloTimer);
-        lobby.connect({ player_id: claims.player_id, username: rows[0].username }, socket);
+        lobby.connect({ player_id: claims.player_id, username: rows[0].username, look: normalizeLook(rows[0].look) }, socket);
         return;
       }
 

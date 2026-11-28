@@ -33,6 +33,11 @@ export const TABLES: Array<{ name: string; sql: string }> = [
     sql: `ALTER TABLE players ADD COLUMN IF NOT EXISTS password_hash TEXT`,
   },
   {
+    // each player's Santa outfit + face colours (null = the classic look)
+    name: "players.look",
+    sql: `ALTER TABLE players ADD COLUMN IF NOT EXISTS look JSONB`,
+  },
+  {
     name: "player_progress",
     sql: `CREATE TABLE IF NOT EXISTS player_progress (
       player_id TEXT PRIMARY KEY REFERENCES players(player_id) ON DELETE CASCADE,

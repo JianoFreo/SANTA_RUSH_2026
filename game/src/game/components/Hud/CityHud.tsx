@@ -6,6 +6,7 @@ import type { City, CityHouse, CityRun } from "../../../interface/World";
 import { kidsAwake, SPOT_RADIUS, towerSpot } from "../../../utils/city";
 import Toasts from "./Hud/Toasts";
 import FlightGauge from "./FlightGauge";
+import FullscreenButton from "./FullscreenButton";
 
 interface Props {
   city: City;
@@ -228,7 +229,10 @@ export default function CityHud({
               Skip: fly home now
             </button>
           </section>
-          <CityMap city={city} run={null} runtime={runtime} />
+          <div className="flex items-start gap-2">
+            <FullscreenButton isPhone={isPhone} />
+            <CityMap city={city} run={null} runtime={runtime} />
+          </div>
         </div>
         <Toasts toasts={toasts} />
         <BottomBar runtime={runtime} run={null} now={now} isPhone={isPhone} walking={walking} nearChimney={null} nearSleigh={nearSleigh} onAction={onAction} />
@@ -301,7 +305,10 @@ export default function CityHud({
             End the night and fly home
           </button>
         </section>
-        <CityMap city={city} run={run} runtime={runtime} />
+        <div className="flex items-start gap-2">
+          <FullscreenButton isPhone={isPhone} />
+          <CityMap city={city} run={run} runtime={runtime} />
+        </div>
       </div>
 
       <Toasts toasts={toasts} />

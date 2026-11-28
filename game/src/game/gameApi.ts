@@ -1,5 +1,6 @@
 import { api } from "../lib/axios";
 import type { Save } from "../interface/Save";
+import type { SantaLook } from "../interface/Look";
 import type { BoardEntry, CityRun, LeaderboardRow, World } from "../interface/World";
 
 type SaveResponse = { message: string; save: Save };
@@ -12,8 +13,9 @@ export const gameApi = {
   getLeaderboard: () => api.get<{ leaderboard: LeaderboardRow[] }>("/api/city/leaderboard").then((r) => r.data.leaderboard),
 
   // account
-  signUp: (username: string, password: string) =>
-    api.post<{ token: string; save: Save }>("/api/auth/sign-up", { username, password }).then((r) => r.data),
+  signUp: (username: string, password: string, look: SantaLook) =>
+    api.post<{ token: string; save: Save }>("/api/auth/sign-up", { username, password, look }).then((r) => r.data),
+  updateLook: (look: SantaLook) => api.patch<SaveResponse>("/api/auth/look", { look }).then((r) => r.data.save),
   login: (username: string, password: string) =>
     api.post<{ token: string; save: Save }>("/api/auth/login", { username, password }).then((r) => r.data),
   me: () => api.get<SaveResponse>("/api/auth/me").then((r) => r.data.save),

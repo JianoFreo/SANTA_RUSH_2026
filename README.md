@@ -16,19 +16,31 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/React_19-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 19" />
-  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/TypeScript_7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7" />
   <img src="https://img.shields.io/badge/Three.js-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js" />
-  <img src="https://img.shields.io/badge/React_Three_Fiber-000000?style=flat-square" alt="React Three Fiber" />
-  <img src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
-  <img src="https://img.shields.io/badge/Express_5-000000?style=flat-square&logo=express&logoColor=white" alt="Express 5" />
+  <img src="https://img.shields.io/badge/React_Three_Fiber_9-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="React Three Fiber 9" />
+  <img src="https://img.shields.io/badge/Drei_10-000000?style=flat-square" alt="Drei 10" />
   <img src="https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
+
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Node.js-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js" />
+  <img src="https://img.shields.io/badge/Express_5-000000?style=flat-square&logo=express&logoColor=white" alt="Express 5" />
+  <img src="https://img.shields.io/badge/WebSockets-010101?style=flat-square&logo=socketdotio&logoColor=white" alt="WebSockets" />
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/PGlite-336791?style=flat-square" alt="PGlite" />
+  <img src="https://img.shields.io/badge/JWT-000000?style=flat-square&logo=jsonwebtokens&logoColor=white" alt="JWT" />
+
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Open_World-228B22?style=flat-square" alt="Open World" />
   <img src="https://img.shields.io/badge/3D_Game-4682B4?style=flat-square" alt="3D Game" />
-  <img src="https://img.shields.io/badge/Real--Time_SSE-8A2BE2?style=flat-square" alt="Real-Time SSE" />
+  <img src="https://img.shields.io/badge/Online_Multiplayer-8A2BE2?style=flat-square" alt="Online Multiplayer" />
+  <img src="https://img.shields.io/badge/Sleigh_Flight-B22222?style=flat-square" alt="Sleigh Flight" />
   <img src="https://img.shields.io/badge/Procedural_Graphics-CB6CE6?style=flat-square" alt="Procedural Graphics" />
+  <img src="https://img.shields.io/badge/Mobile_Touch_Controls-FF8C00?style=flat-square" alt="Mobile Touch Controls" />
 </p>
 
 <p align="center">
@@ -38,6 +50,43 @@
 <p align="center">
   <img width="100%" alt="Santa Rush world" src="https://github.com/user-attachments/assets/09046023-4fbc-4d1c-9347-31b3dd8e2c86" />
 </p>
+
+## Tech stack
+
+### Game client (`game/`)
+
+| Area | Tech |
+|---|---|
+| UI framework | React 19, React Router 8 |
+| Language | TypeScript 7 |
+| 3D engine | Three.js, React Three Fiber 9, Drei 10 |
+| Post-processing | `@react-three/postprocessing`, `postprocessing`, N8AO ambient occlusion |
+| Styling | Tailwind CSS 4 (Vite plugin) |
+| Build tool | Vite 8 |
+| HTTP client | Axios |
+| Characters | Signed-distance-field sculpts meshed with marching cubes in Web Workers |
+| Assets | Poly Haven CC0 PBR textures and night HDRI |
+
+### Server (`server/`)
+
+| Area | Tech |
+|---|---|
+| Runtime | Node.js, TypeScript (run with `tsx` in development) |
+| API | Express 5, CORS |
+| Real-time multiplayer | WebSockets (`ws`) on the same HTTP server, at `/ws` |
+| Database | PostgreSQL: Serverless in production, embedded PGlite locally (no setup needed) |
+| Auth | JWT (`jsonwebtoken`), passwords hashed with `bcryptjs` |
+| Config | `dotenv` |
+| Tests | Vitest, Supertest |
+| Dev tooling | Nodemon |
+
+### Project and hosting
+
+| Area | Tech |
+|---|---|
+| Monorepo | Root npm scripts with `concurrently` (`npm run dev` starts the server and the game together) |
+| Hosting | Render (one web service runs the API, the WebSocket server and the built game) |
+| Database hosting | Neon |
 
 ## Controls
 
@@ -59,10 +108,7 @@ The valley is 345 m across, walled in by mountains, with the plaza tree at its c
 - **Village**: Grand Toy Workshop (with a present conveyor), four toy stalls (carpentry, paint, wrapping, candy) where elves work, cottages, Claus Cottage, the reindeer stable and the sleigh.
 - **Out in the valley**: Whispering Pines (E), Lumber Camp (N), North Overlook (far N), Peppermint Grove with candy-cane trees (NW), Glimmer Lake with slippery ice (W), Ice Cave (far SW), Ribbon Hills and the tallest peak (SE).
 - **Tasks**: Tinsel, Bramble, Juniper, Pip, Clove and Comet each need items found out in the valley. Items for an active task show a light beam and appear on the minimap. Finished toys appear in the world: a train circles the plaza tree, toys fill the stall shelves and the sleigh lanterns light up.
-- **Workshop board**: every finished batch is broadcast over SSE to everyone playing. Other players' progress shows up as toasts.
-
-ud/Hud.tsx + Hud/{SackMeter,QuestLog,Minimap,InteractPrompt,DialogueBox,Toasts,ControlsHelp}
-
+- **Workshop board**: every finished batch is broadcast over WebSockets to everyone playing. Other players' progress shows up as toasts.
 
 ## Graphics
 

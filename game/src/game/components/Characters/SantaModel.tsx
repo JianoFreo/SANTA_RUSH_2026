@@ -1,18 +1,35 @@
 import { Suspense } from "react";
 import GltfCharacter from "./models/GltfCharacter";
 import { useModelPresent } from "./models/availability";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
 import type { MotionRef } from "./motion";
 import Sculpt from "./sculpt/Sculpt";
 import Eyes from "./Eyes";
+import type { SantaLook } from "../../../interface/Look";
+import { useMyLook } from "../../myLook";
 
 interface Props {
   motion: MotionRef;
   /** 0..1, how full the sack is. */
   sackFill: number;
   seated?: boolean;
+  /** Outfit colours; defaults to this player's own look. */
+  look?: SantaLook;
+}
+
+/** Per-piece region tints: the sculpt is white, the look's colours multiply in. */
+function useSantaTints(look: SantaLook) {
+  return useMemo(
+    () => ({
+      torso: { velvet: look.coat, fur: look.trim, leather: look.boots },
+      arm: { velvet: look.coat, fur: look.trim, leather: look.boots },
+      leg: { velvet: look.pants, fur: look.trim, leather: look.boots },
+      head: { velvet: look.hat, fur: look.trim, hair: look.beard, skin: look.skin },
+    }),
+    [look],
+  );
 }
 
 /**
@@ -46,7 +63,10 @@ export default function SantaModel(props: Props) {
 }
 
 /** Procedural fallback: a sculpted torso, head, arms and legs. */
-function SculptedSanta({ motion, sackFill, seated = false }: Props) {
+function SculptedSanta({ motion, sackFill, seated = false, look: given }: Props) {
+  const mine = useMyLook();
+  const look = given ?? mine;
+  const tint = useSantaTints(look);
   const body = useRef<Group>(null);
   const legL = useRef<Group>(null);
   const legR = useRef<Group>(null);
@@ -98,22 +118,23 @@ function SculptedSanta({ motion, sackFill, seated = false }: Props) {
 
   return (
     <group ref={body}>
-      <Sculpt id="santaTorso" />
+      <Sculpt id="santaTorso" tint={tint.torso} />
       <group ref={legL} position={[-0.22, 0.86, 0]}>
-        <Sculpt id="santaLeg" scale={[-1, 1, 1]} />
+        <Sculpt id="santaLeg" scale={[-1, 1, 1]} tint={tint.leg} />
       </group>
       <group ref={legR} position={[0.22, 0.86, 0]}>
-        <Sculpt id="santaLeg" />
+        <Sculpt id="santaLeg" tint={tint.leg} />
       </group>
       <group ref={armL} position={[-0.54, 1.66, 0]} rotation={[0, 0, -0.16]}>
-        <Sculpt id="santaArm" scale={[-1, 1, 1]} />
+        <Sculpt id="santaArm" scale={[-1, 1, 1]} tint={tint.arm} />
       </group>
       <group ref={armR} position={[0.54, 1.66, 0]} rotation={[0, 0, 0.16]}>
-        <Sculpt id="santaArm" />
+        <Sculpt id="santaArm" tint={tint.arm} />
       </group>
       <group ref={head} position={[0, 2.12, 0.02]}>
-        <Sculpt id="santaHead" />
-        <Eyes spread={0.17} size={0.042} position={[0, 0.06, 0.23]} iris="#4f7ca8" />
+        <Sculpt id="santaHead" tint={tint.head} />
+        {/* smaller, half-lidded and pushed up by his cheeks: a jolly twinkle, not a stare */}
+        <Eyes spread={0.17} size={0.036} position={[0, 0.055, 0.232]} iris={look.eyes} lid={look.skin} upperLid={0.42} lowerLid={0.3} />
       </group>
       {/* gift sack slung over the right shoulder, grows as toys are made */}
       <group ref={sack} position={SACK_POS} rotation={SACK_TILT} scale={sackScale(sackFill)}>

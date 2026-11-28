@@ -17,6 +17,8 @@ import type { ServerMessage } from "../interface/Realtime";
 import type { Save } from "../interface/Save";
 import type { BoardEntry, CityHouse, CityRun, LeaderboardRow, Spawn, World } from "../interface/World";
 import { gameApi } from "./gameApi";
+import { DEFAULT_LOOK, normalizeLook, type SantaLook } from "../interface/Look";
+import { setMyLook } from "./myLook";
 import { PORTAL } from "./components/World/Portal";
 import { sleighVelocity } from "./components/City/CityCanvas/GiftDrops";
 import type { Pose } from "./components/City/CityCanvas/CityWalker";
@@ -33,6 +35,8 @@ import TouchControls from "./components/Touch/TouchControls";
 import RotatePhone from "./components/Touch/RotatePhone";
 import { useDevice } from "../hooks/useDevice";
 import { usePointerLock } from "../hooks/usePointerLock";
+import { setAimAllowed, toggleFullscreen } from "../hooks/useFullscreen";
+import { isDoorOpen, onDoorsChange, toggleDoor } from "../utils/cottages";
 
 const WorldCanvas = lazy(() => import("./components/World/WorldCanvas"));
 const CityCanvas = lazy(() => import("./components/City/CityCanvas"));
@@ -59,6 +63,39 @@ function createRuntime(): Runtime {
     selfId: "",
     riding: null,
   };
+}
+
+/** Where new Santas appear (the save's default position). */
+const DEFAULT_SPAWN = { x: 0, z: 18 };
+/** New arrivals land somewhere in this ring around the spawn, not on each other. */
+const SPAWN_RING = { min: 3, max: 12 };
+/** Closer than this to another Santa counts as stacked. */
+const SPAWN_CLEARANCE = 2.5;
+
+/**
+ * Where to put a joining player. A fresh (or never-moved) Santa is scattered over a
+ * ring around the spawn; anyone else stays put unless another Santa is on that spot.
+ * Of a few random candidates, the one farthest from everyone else wins.
+ */
+function spreadSpawn(x: number, z: number, others: Array<{ x: number; z: number }>): { x: number; z: number } {
+  const nearest = (px: number, pz: number) => others.reduce((d, o) => Math.min(d, Math.hypot(o.x - px, o.z - pz)), Infinity);
+  const atSpawn = Math.hypot(x - DEFAULT_SPAWN.x, z - DEFAULT_SPAWN.z) < 1.5;
+  if (!atSpawn && nearest(x, z) > SPAWN_CLEARANCE) return { x, z };
+  const [cx, cz, min, max] = atSpawn ? [DEFAULT_SPAWN.x, DEFAULT_SPAWN.z, SPAWN_RING.min, SPAWN_RING.max] : [x, z, SPAWN_CLEARANCE, 6];
+  let best = { x, z };
+  let bestGap = -1;
+  for (let i = 0; i < 10; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(min * min + Math.random() * (max * max - min * min)); // even over the ring's area
+    const c = { x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r };
+    const gap = Math.min(nearest(c.x, c.z), 50);
+    if (gap > bestGap) {
+      best = c;
+      bestGap = gap;
+    }
+    if (gap > SPAWN_CLEARANCE * 2) break;
+  }
+  return best;
 }
 
 /** How close (m) you must be to another player's sleigh to hop on. */
@@ -88,6 +125,11 @@ export default function SantaRush() {
   const [queue, setQueue] = useState({ position: 0, playing: 0, max: 5 });
   const [online, setOnline] = useState<string[]>([]);
   const [nearest, setNearest] = useState<string | null>(null);
+  /** The cottage door within reach (E opens / closes it). */
+  const [nearDoor, setNearDoor] = useState<string | null>(null);
+  // re-render when a door opens or closes, so the prompt says "Open" or "Close"
+  const [, setDoorTick] = useState(0);
+  useEffect(() => onDoorsChange(() => setDoorTick((n) => n + 1)), []);
   const [nearSleigh, setNearSleigh] = useState(false);
   const [dialogue, setDialogue] = useState<DialogueState | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -166,6 +208,7 @@ export default function SantaRush() {
       try {
         const me = await gameApi.me();
         setUsername(me.username);
+        setMyLook(me.look);
       } catch (error) {
         if (apiStatus(error) === 401 || apiStatus(error) === 404) session.clear();
       }
@@ -199,8 +242,11 @@ export default function SantaRush() {
     try {
       const s = await gameApi.progress();
       setSave(s);
+      setMyLook(s.look);
       gameApi.getBoard().then(setBoard).catch(() => undefined);
-      placePlayer(s.position.x, s.position.z, s.position.heading);
+      const others = [...runtime.current.remotes.values()].filter((r) => r.scene === "village" && r.mode === "walk").map((r) => r.target);
+      const spot = spreadSpawn(s.position.x, s.position.z, others);
+      placePlayer(spot.x, spot.z, s.position.heading);
       setFlightStart(null);
       setRun(null);
       setPage("play");
@@ -259,9 +305,10 @@ export default function SantaRush() {
               existing.scene = p.scene;
               existing.mode = p.mode;
               existing.name = p.name;
+              if (p.look && JSON.stringify(p.look) !== JSON.stringify(existing.look)) existing.look = normalizeLook(p.look);
               existing.seen = Date.now();
             } else {
-              rt.remotes.set(p.id, { id: p.id, name: p.name, scene: p.scene, mode: p.mode, ride: p.ride, target: pose, current: { ...pose }, seen: Date.now() });
+              rt.remotes.set(p.id, { id: p.id, name: p.name, scene: p.scene, mode: p.mode, ride: p.ride, look: normalizeLook(p.look), target: pose, current: { ...pose }, seen: Date.now() });
             }
           }
           for (const id of [...rt.remotes.keys()]) if (!seen.has(id)) rt.remotes.delete(id);
@@ -302,13 +349,14 @@ export default function SantaRush() {
   }, [disconnect, onMessage]);
 
   const authenticate = useCallback(
-    async (kind: "sign-up" | "login", name: string, password: string) => {
+    async (kind: "sign-up" | "login", name: string, password: string, look?: SantaLook) => {
       setAuthBusy(true);
       setAuthError(null);
       try {
-        const res = kind === "sign-up" ? await gameApi.signUp(name, password) : await gameApi.login(name, password);
+        const res = kind === "sign-up" ? await gameApi.signUp(name, password, look ?? DEFAULT_LOOK) : await gameApi.login(name, password);
         session.set(res.token);
         setUsername(res.save.username);
+        setMyLook(res.save.look);
         play();
       } catch (error) {
         setAuthBusy(false);
@@ -317,6 +365,16 @@ export default function SantaRush() {
     },
     [play],
   );
+
+  const saveLook = useCallback(async (look: SantaLook) => {
+    try {
+      const s = await gameApi.updateLook(look);
+      setMyLook(s.look);
+      return null;
+    } catch (error) {
+      return apiErrorMessage(error, "Could not save your outfit");
+    }
+  }, []);
 
   const leaveToTitle = useCallback(() => {
     disconnect();
@@ -893,7 +951,8 @@ export default function SantaRush() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (e.code === "KeyM") toggleMute();
+      // (M shows/hides the menu now: sound is toggled from the menu's Sound button)
+      if (isPhone && e.code === "KeyM") toggleMute();
       if (page === "city") {
         if (e.code === "KeyE" || e.code === "Enter") cityAction();
         return;
@@ -911,6 +970,7 @@ export default function SantaRush() {
       }
       if (e.code === "KeyE" || e.code === "Enter") {
         if (ridingRef.current) hopOffRef.current();
+        else if (nearDoor) toggleDoor(nearDoor);
         else if (nearRide) hopOnRef.current(nearRide);
         else if (nearSleigh) void boardSleigh();
         else if (nearest) openDialogue(nearest);
@@ -918,16 +978,32 @@ export default function SantaRush() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [page, flightStart, dialogue, nearest, nearSleigh, nearRide, choose, openDialogue, toggleMute, cityAction, boardSleigh, land]);
+  }, [page, flightStart, dialogue, nearest, nearSleigh, nearRide, nearDoor, choose, openDialogue, toggleMute, cityAction, boardSleigh, land, isPhone]);
 
   // walking away ends the conversation
   useEffect(() => {
     if (dialogue && nearest !== dialogue.villager_id) setDialogue(null);
   }, [nearest, dialogue]);
 
+  // F toggles full screen anywhere (except while typing, e.g. on the sign-in form)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "KeyF" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      void toggleFullscreen();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   // desktop mouse-aim: cursor captured while playing, freed for dialogue and menus
   const aiming = !isPhone && (page === "play" || page === "city") && !dialogue;
   const { locked: mouseLocked, requestLock } = usePointerLock(aiming);
+  // going full screen on PC captures the cursor for mouse-aim when it's allowed
+  useEffect(() => {
+    setAimAllowed(aiming);
+  }, [aiming]);
 
   // the "press Ctrl to aim" hint shows once per switch into play/city, then fades out
   const [aimHint, setAimHint] = useState<"shown" | "fading" | "hidden">("hidden");
@@ -1007,6 +1083,7 @@ export default function SantaRush() {
             onPortal={onPortal}
             onCrash={onCrash}
             riding={riding?.id ?? null}
+            onNearDoorChange={setNearDoor}
           />
         )}
       </Suspense>
@@ -1019,7 +1096,8 @@ export default function SantaRush() {
           leaderboard={leaderboard}
           busy={authBusy}
           error={authError}
-          onSignUp={(n, pw) => void authenticate("sign-up", n, pw)}
+          onSignUp={(n, pw, look) => void authenticate("sign-up", n, pw, look)}
+          onSaveLook={saveLook}
           onLogin={(n, pw) => void authenticate("login", n, pw)}
           onPlay={play}
           onSignOut={signOut}
@@ -1057,6 +1135,8 @@ export default function SantaRush() {
           online={online}
           isPhone={isPhone}
           onLogout={logout}
+          door={nearDoor && !flightStart && !riding ? { open: isDoorOpen(nearDoor) } : null}
+          onDoor={() => nearDoor && toggleDoor(nearDoor)}
         />
       )}
       {isPhone && !dialogue && ((page === "play" && save) || page === "city") && (

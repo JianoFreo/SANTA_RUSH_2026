@@ -5,6 +5,7 @@ import { useRef, useState, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
 import type { Runtime } from "../../../interface/Game";
+import type { SantaLook } from "../../../interface/Look";
 import SantaModel from "../Characters/SantaModel";
 import { useMotion } from "../Characters/motion";
 import { FlyingSleigh } from "./WorldCanvas/Landmarks/Sleigh";
@@ -24,6 +25,7 @@ function RemoteAvatar({ id, runtime }: { id: string; runtime: RefObject<Runtime>
   const [mode, setMode] = useState<"walk" | "fly" | "ride">("walk");
   const [name, setName] = useState("");
   const [hostName, setHostName] = useState("");
+  const [look, setLook] = useState<SantaLook | undefined>(() => runtime.current.remotes.get(id)?.look);
 
   useFrame((_, delta) => {
     const rt = runtime.current;
@@ -59,11 +61,18 @@ function RemoteAvatar({ id, runtime }: { id: string; runtime: RefObject<Runtime>
     motion.current.speed = r.mode === "ride" ? 0 : c.s;
     if (r.mode !== mode) setMode(r.mode);
     if (r.name !== name) setName(r.name);
+    if (r.look !== look) setLook(r.look);
   });
 
   return (
     <group ref={group}>
-      {mode === "walk" ? <SantaModel motion={motion} sackFill={0.4} /> : mode === "ride" ? <SantaModel motion={motion} sackFill={0} seated /> : <FlyingSleigh />}
+      {mode === "walk" ? (
+        <SantaModel motion={motion} sackFill={0.4} look={look} />
+      ) : mode === "ride" ? (
+        <SantaModel motion={motion} sackFill={0} seated look={look} />
+      ) : (
+        <FlyingSleigh look={look} />
+      )}
       <NameTag
         name={name}
         title={mode === "fly" ? "in the sleigh" : mode === "ride" ? `riding with ${hostName || "a friend"}` : "Santa"}

@@ -10,7 +10,9 @@ const ROWS: Array<[string[], string]> = [
   [["Q", "R"], "Turn camera"],
   [["Wheel"], "Zoom"],
   [["H"], "Collapse side panels"],
-  [["M"], "Mute sound"],
+  [["Tab"], "Show / hide side panels"],
+  [["M"], "Show / hide this menu"],
+  [["F"], "Full screen (aims with the mouse)"],
 ];
 
 interface Props {
@@ -23,9 +25,11 @@ interface Props {
   onLogout: () => void;
   /** Phones: no keyboard list, and the cluster sits under the minimap (touch buttons own the corner). */
   isPhone?: boolean;
+  /** PC: hide the whole cluster (also the M key). */
+  onHide?: () => void;
 }
 
-export default function ControlsHelp({ open, onToggle, muted, onToggleMute, quality, onToggleQuality, onLogout, isPhone = false }: Props) {
+export default function ControlsHelp({ open, onToggle, muted, onToggleMute, quality, onToggleQuality, onLogout, isPhone = false, onHide }: Props) {
   // two-step so a stray click does not end the session
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
@@ -79,6 +83,17 @@ export default function ControlsHelp({ open, onToggle, muted, onToggleMute, qual
         >
           {confirming ? "Log out? Click again" : "Log out"}
         </button>
+        {onHide && (
+          <button
+            type="button"
+            onClick={onHide}
+            className="panel flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-text-muted hover:text-text"
+            aria-label="Hide menu (M)"
+          >
+            Hide
+            <span className="keycap !h-5 !min-w-5 text-[10px]">M</span>
+          </button>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,8 @@
 // WebSocket protocol between the game and the server. Mirrored in
 // game/src/interface/Realtime.ts; keep the two in sync.
 
+import type { SantaLook } from "./look.types.js";
+
 export type Scene = "village" | "city";
 /** walk, fly a sleigh, or ride in someone else's sleigh. */
 export type Mode = "walk" | "fly" | "ride";
@@ -20,6 +22,8 @@ export interface PlayerPose {
   mode: Mode;
   /** mode "ride": whose sleigh (player id). */
   ride?: string;
+  /** Outfit colours (unchanged between snapshots, but tiny next to the pose rate). */
+  look: SantaLook;
 }
 
 export type ClientMessage =

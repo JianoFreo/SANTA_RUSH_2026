@@ -1,6 +1,7 @@
 import type { Save } from "../../../../interface/Save";
 import type { Landmark, World } from "../../../../interface/World";
 import { heightAt } from "../../../../utils/terrain";
+import { cottageBase } from "../../../../utils/cottages";
 import Workshop from "./Landmarks/Workshop";
 import ChristmasTree from "./Landmarks/ChristmasTree";
 import Station from "./Landmarks/Station";
@@ -15,9 +16,6 @@ interface Props {
   /** Hide the parked sleigh: this player is flying it. */
   sleighTaken: boolean;
 }
-
-/** Stable small integer from a landmark id, so each building keeps its own quirks. */
-const seedOf = (id: string) => [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 9973, 7);
 
 /** Board angle (local to the post, which is rotated by PI) that points from (9, 26) at a target. */
 const fromPlazaSign = (x: number, z: number) => Math.atan2(x - 9, z - 26) - Math.PI;
@@ -49,7 +47,7 @@ export default function Landmarks({ world, save, sleighTaken }: Props) {
         return <Station variant={l.variant ?? "carpentry"} done={done(quest?.quest_id)} toys={quest?.reward_gifts ?? 0} />;
       }
       case "cottage":
-        return <Cottage roof={l.variant} scale={l.size ?? 1} seed={seedOf(l.landmark_id)} />;
+        return <Cottage landmark={l} roof={l.variant} scale={l.size ?? 1} />;
       case "stable":
         return <Stable />;
       case "lumber-camp":
@@ -79,7 +77,8 @@ export default function Landmarks({ world, save, sleighTaken }: Props) {
             />
           );
         }
-        const y = l.type === "frozen-lake" ? 0 : heightAt(l.x, l.z);
+        // cottages sit on their highest footprint point, so the snow never pokes through the floor
+        const y = l.type === "frozen-lake" ? 0 : l.type === "cottage" ? cottageBase(l) : heightAt(l.x, l.z);
         return (
           <group key={l.landmark_id} position={[l.x, y, l.z]} rotation={[0, l.rotation, 0]}>
             {render(l)}

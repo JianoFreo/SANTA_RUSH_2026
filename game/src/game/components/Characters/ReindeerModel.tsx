@@ -79,7 +79,7 @@ function SculptedReindeer({ motion, color = "#8b5a3c", resting = false, harness 
       ))}
       <group ref={head} position={[0, 1.75, 0.85]}>
         <Sculpt id="reindeerHead" tint={tint} />
-        <Eyes spread={0.24} size={0.035} position={[0, 0.06, 0.13]} iris="#3a2414" />
+        <Eyes spread={0.24} size={0.035} position={[0, 0.06, 0.13]} iris="#3a2414" lid={color} />
       </group>
     </group>
   );

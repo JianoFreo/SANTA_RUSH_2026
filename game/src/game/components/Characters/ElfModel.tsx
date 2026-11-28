@@ -100,7 +100,7 @@ function SculptedElf({ color, motion, seed = 0, look = 0, build = 0, height = 1 
       </group>
       <group ref={head} position={[0, 1.27, 0]}>
         <Sculpt id={(["elfHead0", "elfHead1", "elfHead2"] as const)[look]} tint={tint} />
-        <Eyes spread={0.13} size={0.034} position={[0, 0.03, 0.172]} iris={seed % 2 > 1 ? "#5a3a22" : "#3f6b4a"} />
+        <Eyes spread={0.13} size={0.034} position={[0, 0.03, 0.172]} iris={seed % 2 > 1 ? "#5a3a22" : "#3f6b4a"} lid="#f2c4a0" />
       </group>
     </group>
   );

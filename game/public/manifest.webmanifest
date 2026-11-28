@@ -1,0 +1,9 @@
+{
+  "name": "Santa Rush: Evergleam Village",
+  "short_name": "Santa Rush",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#070d1c",
+  "theme_color": "#070d1c"
+}
