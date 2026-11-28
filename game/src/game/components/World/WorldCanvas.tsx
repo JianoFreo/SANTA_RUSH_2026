@@ -26,6 +26,8 @@ import { heightAt } from "../../../utils/terrain";
 import { VILLAGE_RUNWAY } from "../../../utils/runway";
 import RunwayStrip from "./RunwayStrip";
 import RideAlong from "./RideAlong";
+import CottageLight from "./WorldCanvas/CottageLight";
+import { buildCottages } from "../../../utils/cottages";
 
 /** attract: title camera; play: walking; fly: in the sleigh, heading for the portal. */
 export type WorldMode = "attract" | "play" | "fly";
@@ -48,24 +50,31 @@ interface Props {
   onCrash?: () => void;
   /** Riding in this player's sleigh (player id): the passenger view replaces Santa. */
   riding?: string | null;
+  /** The cottage door within reach (landmark id), or null. */
+  onNearDoorChange?: (cottageId: string | null) => void;
 }
 
-export default function WorldCanvas({ world, save, runtime, mode, locked, talkingTo, onNearestChange, onPickup, quality, flightStart, onPortal, onCrash, riding = null }: Props) {
+export default function WorldCanvas({ world, save, runtime, mode, locked, talkingTo, onNearestChange, onPickup, quality, flightStart, onPortal, onCrash, riding = null, onNearDoorChange }: Props) {
   const trees = useMemo(() => generateForest(world), [world]);
   const rocks = useMemo(() => generateRocks(world, trees), [world, trees]);
   const high = quality === "high";
 
-  // Static colliders: buildings, props and every tree trunk.
+  const cottages = useMemo(() => buildCottages(world), [world]);
+
+  // Static colliders: buildings, props and every tree trunk. Cottages are hollow: their
+  // walls and furniture are solid, the doorway is not (the door itself is added while shut).
   const grid = useMemo(() => {
     const g = new ColliderGrid();
     for (const l of world.landmarks) {
+      if (l.type === "cottage") continue;
       const c = landmarkCollider(l);
       if (c) g.add(c);
     }
+    for (const c of cottages) for (const w of c.walls) g.add(w);
     trees.forEach((t, i) => g.add({ kind: "circle", x: t.x, z: t.z, r: treeColliderRadius(t), view: treeCanopyRadius(t), tree: i }));
     for (const r of rocks) if (r.solid) g.add({ kind: "circle", x: r.x, z: r.z, r: r.size * 0.85 });
     return g;
-  }, [world, trees, rocks]);
+  }, [world, trees, rocks, cottages]);
 
   const sackFill = save ? Math.min(1, save.gifts / world.gifts_goal) : 0;
 
@@ -127,7 +136,10 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
           sackFill={sackFill}
           onNearestChange={onNearestChange}
           onPickup={onPickup}
+          cottages={cottages}
+          onNearDoorChange={onNearDoorChange}
         />
+        <CottageLight cottages={cottages} runtime={runtime} />
         <Snowfall count={1300} />
         <RemotePlayers runtime={runtime} scene="village" />
         {riding && mode === "play" && <RideAlong runtime={runtime} hostId={riding} />}

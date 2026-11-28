@@ -10,6 +10,16 @@ import type { Save } from "../../../../interface/Save";
 import type { Spawn, World } from "../../../../interface/World";
 import { blocksCamera, resolveCollisions, type Collider, type ColliderGrid } from "../../../../utils/collision";
 import { groundAt, heightAt, isOnIce } from "../../../../utils/terrain";
+import {
+  CEILING_Y,
+  closedDoorsNear,
+  cottageAround,
+  cottageFloorAt,
+  doorInReach,
+  FLOOR_Y,
+  inRoom,
+  type CottageInfo,
+} from "../../../../utils/cottages";
 import { useKeyboard } from "../../../../hooks/useKeyboard";
 import { takeLook } from "../../../../lib/input";
 import SantaModel from "../../Characters/SantaModel";
@@ -28,6 +38,10 @@ interface Props {
   sackFill: number;
   onNearestChange: (villagerId: string | null) => void;
   onPickup: (spawn: Spawn) => void;
+  /** Walk-in cottages: their floors, doors and rooms (the camera stays inside). */
+  cottages?: CottageInfo[];
+  /** The cottage door within reach (landmark id), or null. */
+  onNearDoorChange?: (cottageId: string | null) => void;
 }
 
 const WALK = 6.5;
@@ -50,7 +64,10 @@ function angleLerp(a: number, b: number, t: number) {
   return a + d * t;
 }
 
-export default function Player({ world, save, runtime, grid, active, visible, locked, sackFill, onNearestChange, onPickup }: Props) {
+const NO_COTTAGES: CottageInfo[] = [];
+
+export default function Player({ world, save, runtime, grid, active, visible, locked, sackFill, onNearestChange, onPickup, cottages = NO_COTTAGES, onNearDoorChange }: Props) {
+  const nearDoor = useRef<string | null>(null);
   const group = useRef<Group>(null);
   const keys = useKeyboard();
   const motion = useMotion();
@@ -164,6 +181,8 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
         bodies.push({ kind: "circle", x: o.x, z: o.z, r: VILLAGER_RADIUS });
       }
     }
+    // shut cottage doors are solid; open ones let you in
+    bodies.push(...closedDoorsNear(cottages, next.x, next.z));
     const before = { ...next };
     if (resolveCollisions(next, RADIUS, grid, bodies) && p.onIce) {
       // bounce a little off things on the ice
@@ -177,7 +196,8 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
     next.z = Math.max(-b, Math.min(b, next.z));
     const rise = heightAt(next.x, next.z) - heightAt(p.x, p.z);
     const run2d = Math.hypot(next.x - p.x, next.z - p.z);
-    if (run2d > 1e-4 && rise / run2d > 1.6) {
+    const onFloor = cottageFloorAt(cottages, next.x, next.z) !== null; // a cottage floor is flat
+    if (!onFloor && run2d > 1e-4 && rise / run2d > 1.6) {
       next.x = p.x;
       next.z = p.z;
       v.x *= 0.3;
@@ -187,7 +207,7 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
     p.z = next.z;
 
     // ---------------------------------------------------------- vertical
-    const ground = groundAt(p.x, p.z);
+    const ground = cottageFloorAt(cottages, p.x, p.z) ?? groundAt(p.x, p.z);
     if (grounded.current && jump && !jumpHeld.current) {
       v.y = JUMP;
       grounded.current = false;
@@ -235,17 +255,33 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
     // left of centre and the view ahead stays clear
     const rightX = Math.cos(yaw);
     const rightZ = -Math.sin(yaw);
-    const sx = p.x + rightX * SHOULDER;
-    const sz = p.z + rightZ * SHOULDER;
+    let sx = p.x + rightX * SHOULDER;
+    let sz = p.z + rightZ * SHOULDER;
+    // inside a cottage the camera stays in the room: it pulls in to the nearest wall
+    // and keeps under the ceiling, so the walls never block the view
+    const room = cottageAround(cottages, p.x, p.z);
+    if (room && !inRoom(room, sx, sz, 0.3)) {
+      sx = p.x;
+      sz = p.z;
+    }
     // walk out along the sightline: walls and trunks pull the camera in,
     // canopies in the way are collected and hidden by <Forest>
     let dist = c.dist;
     const hidden = rt.occludedTrees;
     hidden.clear();
-    for (let d = 0.8; d <= c.dist; d += 0.6) {
-      if (blocksCamera(sx + hx * d, sz + hz * d, grid, hidden)) {
-        dist = Math.max(2.5, d - 0.6);
-        break;
+    if (room) {
+      for (let d = 0.3; d <= c.dist; d += 0.15) {
+        if (!inRoom(room, sx + hx * d, sz + hz * d, 0.3)) {
+          dist = Math.max(0.45, d - 0.15);
+          break;
+        }
+      }
+    } else {
+      for (let d = 0.8; d <= c.dist; d += 0.6) {
+        if (blocksCamera(sx + hx * d, sz + hz * d, grid, hidden)) {
+          dist = Math.max(2.5, d - 0.6);
+          break;
+        }
       }
     }
     // ease back out instead of snapping, so the view does not pump between trees
@@ -256,8 +292,9 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
       p.y + 1.9 + Math.sin(c.pitch) * dist,
       sz + hz * dist,
     );
-    const floor = heightAt(target.x, target.z) + 0.8;
+    const floor = room ? room.floorY + 0.5 : heightAt(target.x, target.z) + 0.8;
     if (target.y < floor) target.y = floor;
+    if (room) target.y = Math.min(target.y, room.floorY + (CEILING_Y - FLOOR_Y) * room.sy - 0.35);
     const follow = 1 - Math.exp(-dt * 10);
     state.camera.position.lerp(target, follow);
     // aim point: beside the shoulder and a little ahead, so the frame leads the way
@@ -280,6 +317,12 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
     if (best !== nearest.current) {
       nearest.current = best;
       onNearestChange(best);
+    }
+
+    const door = doorInReach(cottages, p.x, p.z);
+    if (door !== nearDoor.current) {
+      nearDoor.current = door;
+      onNearDoorChange?.(door);
     }
 
     if (save) {

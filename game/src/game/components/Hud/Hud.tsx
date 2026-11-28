@@ -43,9 +43,12 @@ export interface HudProps {
   /** Phone layout: touch controls, panels start collapsed, no keyboard help. */
   isPhone?: boolean;
   onLogout: () => void;
+  /** A cottage door within reach (E opens / closes it). */
+  door?: { open: boolean } | null;
+  onDoor?: () => void;
 }
 
-export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false, onLogout, delivering }: HudProps) {
+export default function Hud({ world, save, runtime, nearest, dialogue, toasts, board, muted, onTalk, onChoose, onToggleMute, quality, onToggleQuality, nearSleigh, flying, onBoard, online, isPhone = false, onLogout, delivering, door = null, onDoor }: HudProps) {
   const [helpOpen, setHelpOpen] = useState(false);
   // PC: M shows/hides the menu buttons, Tab the side panels (both hidden in full screen).
   // Opening the menu frees the cursor so the buttons can be clicked; closing it in full
@@ -104,6 +107,15 @@ export default function Hud({ world, save, runtime, nearest, dialogue, toasts, b
           </div>
         ) : dialogue && speaker ? (
           <DialogueBox villager={speaker} dialogue={dialogue} onChoose={onChoose} />
+        ) : door ? (
+          <button
+            type="button"
+            onClick={onDoor}
+            className="panel pointer-events-auto flex items-center gap-3 px-4 py-2.5 text-left transition hover:border-accent/60"
+          >
+            <span className="keycap">E</span>
+            <span className="text-sm">{door.open ? "Close the door" : "Open the door"}</span>
+          </button>
         ) : nearSleigh ? (
           <button
             type="button"

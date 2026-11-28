@@ -36,6 +36,7 @@ import RotatePhone from "./components/Touch/RotatePhone";
 import { useDevice } from "../hooks/useDevice";
 import { usePointerLock } from "../hooks/usePointerLock";
 import { setAimAllowed, toggleFullscreen } from "../hooks/useFullscreen";
+import { isDoorOpen, onDoorsChange, toggleDoor } from "../utils/cottages";
 
 const WorldCanvas = lazy(() => import("./components/World/WorldCanvas"));
 const CityCanvas = lazy(() => import("./components/City/CityCanvas"));
@@ -124,6 +125,11 @@ export default function SantaRush() {
   const [queue, setQueue] = useState({ position: 0, playing: 0, max: 5 });
   const [online, setOnline] = useState<string[]>([]);
   const [nearest, setNearest] = useState<string | null>(null);
+  /** The cottage door within reach (E opens / closes it). */
+  const [nearDoor, setNearDoor] = useState<string | null>(null);
+  // re-render when a door opens or closes, so the prompt says "Open" or "Close"
+  const [, setDoorTick] = useState(0);
+  useEffect(() => onDoorsChange(() => setDoorTick((n) => n + 1)), []);
   const [nearSleigh, setNearSleigh] = useState(false);
   const [dialogue, setDialogue] = useState<DialogueState | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -964,6 +970,7 @@ export default function SantaRush() {
       }
       if (e.code === "KeyE" || e.code === "Enter") {
         if (ridingRef.current) hopOffRef.current();
+        else if (nearDoor) toggleDoor(nearDoor);
         else if (nearRide) hopOnRef.current(nearRide);
         else if (nearSleigh) void boardSleigh();
         else if (nearest) openDialogue(nearest);
@@ -971,7 +978,7 @@ export default function SantaRush() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [page, flightStart, dialogue, nearest, nearSleigh, nearRide, choose, openDialogue, toggleMute, cityAction, boardSleigh, land, isPhone]);
+  }, [page, flightStart, dialogue, nearest, nearSleigh, nearRide, nearDoor, choose, openDialogue, toggleMute, cityAction, boardSleigh, land, isPhone]);
 
   // walking away ends the conversation
   useEffect(() => {
@@ -1076,6 +1083,7 @@ export default function SantaRush() {
             onPortal={onPortal}
             onCrash={onCrash}
             riding={riding?.id ?? null}
+            onNearDoorChange={setNearDoor}
           />
         )}
       </Suspense>
@@ -1127,6 +1135,8 @@ export default function SantaRush() {
           online={online}
           isPhone={isPhone}
           onLogout={logout}
+          door={nearDoor && !flightStart && !riding ? { open: isDoorOpen(nearDoor) } : null}
+          onDoor={() => nearDoor && toggleDoor(nearDoor)}
         />
       )}
       {isPhone && !dialogue && ((page === "play" && save) || page === "city") && (

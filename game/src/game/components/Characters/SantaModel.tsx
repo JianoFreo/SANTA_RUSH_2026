@@ -133,7 +133,8 @@ function SculptedSanta({ motion, sackFill, seated = false, look: given }: Props)
       </group>
       <group ref={head} position={[0, 2.12, 0.02]}>
         <Sculpt id="santaHead" tint={tint.head} />
-        <Eyes spread={0.17} size={0.042} position={[0, 0.06, 0.23]} iris={look.eyes} lid={look.skin} />
+        {/* smaller, half-lidded and pushed up by his cheeks: a jolly twinkle, not a stare */}
+        <Eyes spread={0.17} size={0.036} position={[0, 0.055, 0.232]} iris={look.eyes} lid={look.skin} upperLid={0.42} lowerLid={0.3} />
       </group>
       {/* gift sack slung over the right shoulder, grows as toys are made */}
       <group ref={sack} position={SACK_POS} rotation={SACK_TILT} scale={sackScale(sackFill)}>

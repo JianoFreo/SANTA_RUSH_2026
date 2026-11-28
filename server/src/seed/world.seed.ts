@@ -31,6 +31,16 @@ const COTTAGE_SPOTS: Array<[number, number, string, number, number]> = [
   [56, -23, "#b5452f", 0.25, 1.0],
   [31, -53, "#2f6b4f", -0.05, 1.06],
   [-28, -55, "#3f5a9c", 0.18, 0.9],
+  // the outer ring: each spot is clear of the roads (>= 12 m), the lake, the runway and
+  // every other building (>= 17 m), on ground flat enough to walk in at the door
+  [-58, -10, "#8a3b6e", -0.18, 0.96],
+  [-50, 22, "#b5452f", 0.2, 1.02],
+  [-48, -48, "#2f6b4f", 0.1, 0.94],
+  [-14, 47, "#8a3b6e", 0.15, 0.98],
+  [22, -38, "#2f6b4f", -0.2, 1.04],
+  [48, 27, "#3f5a9c", 0.12, 0.92],
+  [44, -40, "#b5452f", -0.15, 1.0],
+  [14, -66, "#8a3b6e", 0.22, 0.97],
 ];
 
 export const landmarks: Landmark[] = [
