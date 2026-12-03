@@ -71,8 +71,20 @@ export default function VillagerAgent({ villager, index, station, phase, runtime
     const dt = Math.min(delta, 0.05);
     const t = Date.now() / 1000 + runtime.current.serverOffset;
     const b = brain.current;
-    const p = runtime.current.player;
-    const dPlayer = Math.hypot(p.x - b.x, p.z - b.z);
+    let p: { x: number; z: number } = runtime.current.player;
+    // another Santa is chatting with this villager: it stops and faces them on every screen
+    let chatting = talking;
+    if (!chatting) {
+      for (const r of runtime.current.remotes.values()) {
+        if (r.talk === villager.villager_id && r.scene === "village") {
+          chatting = true;
+          p = r.current;
+          break;
+        }
+      }
+    }
+    const me = runtime.current.player;
+    const dPlayer = Math.hypot(me.x - b.x, me.z - b.z);
     const m = motion.current;
     let moveSpeed = 0;
     let desiredHeading = b.heading;
@@ -80,7 +92,7 @@ export default function VillagerAgent({ villager, index, station, phase, runtime
 
     if (schedule) {
       const pose = schedule(t);
-      if (talking) {
+      if (chatting) {
         // hold still for the chat; afterwards it walks back onto its route
       } else {
         const dx = pose.x - b.x;
@@ -106,7 +118,7 @@ export default function VillagerAgent({ villager, index, station, phase, runtime
 
     // standing still near Santa (or talking): turn to face him. Only the heading is
     // local; the position always follows the shared schedule.
-    if (talking || (dPlayer < GREET_RADIUS && moveSpeed === 0)) {
+    if (chatting || (dPlayer < GREET_RADIUS && moveSpeed === 0)) {
       desiredHeading = Math.atan2(p.x - b.x, p.z - b.z);
     } else if (station) {
       desiredHeading = Math.atan2(station.x - b.x, station.z - b.z);
@@ -116,7 +128,7 @@ export default function VillagerAgent({ villager, index, station, phase, runtime
 
     b.heading = angleLerp(b.heading, desiredHeading, Math.min(1, dt * 6));
     m.speed = moveSpeed;
-    m.talking = talking;
+    m.talking = chatting;
 
     const y = groundAt(b.x, b.z);
     if (group.current) {

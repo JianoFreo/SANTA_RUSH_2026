@@ -598,6 +598,7 @@ export default function SantaRush() {
       try {
         const p = runtime.current.player;
         const { save: next } = await gameApi.collect(spawn.spawn_id, p.x, p.z);
+        runtime.current.shared.taken.add(spawn.spawn_id);
         setSave(next);
         sfx.pickup();
         const item = world.items.find((i) => i.item_id === spawn.item_id);

@@ -12,6 +12,9 @@ import { GiftBox } from "../../World/WorldCanvas/Landmarks/Toys";
 
 const GRAVITY = 9.8;
 const POOL = 6;
+/** Gifts other Santas dropped (shown falling, scored on their side). */
+const REMOTE_POOL = 12;
+const NONE = new Set<string>();
 
 /** The sleigh's velocity right now (what a dropped gift inherits). */
 export function sleighVelocity(rt: Runtime) {
@@ -32,6 +35,7 @@ interface Props {
 
 export default function GiftDrops({ runtime, index, delivered, sight, onHit, onMiss }: Props) {
   const gifts = useRef<Array<Group | null>>([]);
+  const others = useRef<Array<Group | null>>([]);
   const ring = useRef<Mesh>(null);
   const ringMat = useMemo(() => new MeshBasicMaterial({ color: "#ffd24d", transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), []);
   const ringGeo = useMemo(() => {
@@ -66,6 +70,27 @@ export default function GiftDrops({ runtime, index, delivered, sight, onHit, onM
     gifts.current.forEach((g, i) => {
       if (!g) return;
       const d = alive[i];
+      g.visible = !!d;
+      if (d) {
+        g.position.set(d.x, d.y, d.z);
+        g.rotation.set(state.clock.elapsedTime * 3 + i, state.clock.elapsedTime * 2, 0);
+      }
+    });
+
+    // ------------------------------------- other Santas' gifts (just for show)
+    const theirs: GiftDrop[] = [];
+    for (const d of rt.remoteDrops) {
+      d.vy -= GRAVITY * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.z += d.vz * dt;
+      if (index.chimneyCatch(d.x, d.y, d.z, NONE) || d.y <= index.floorAt(d.x, d.z)) continue;
+      theirs.push(d);
+    }
+    rt.remoteDrops = theirs;
+    others.current.forEach((g, i) => {
+      if (!g) return;
+      const d = theirs[i];
       g.visible = !!d;
       if (d) {
         g.position.set(d.x, d.y, d.z);
@@ -115,6 +140,11 @@ export default function GiftDrops({ runtime, index, delivered, sight, onHit, onM
       {Array.from({ length: POOL }, (_, i) => (
         <group key={i} ref={(el) => void (gifts.current[i] = el)} visible={false}>
           <GiftBox scale={1.6} color={["#c23b67", "#3c7fd8", "#3cb878"][i % 3]} position={[0, -0.32, 0]} />
+        </group>
+      ))}
+      {Array.from({ length: REMOTE_POOL }, (_, i) => (
+        <group key={`r${i}`} ref={(el) => void (others.current[i] = el)} visible={false}>
+          <GiftBox scale={1.6} color={["#d98c2b", "#8a5cd1", "#2bb3b8"][i % 3]} position={[0, -0.32, 0]} />
         </group>
       ))}
       <mesh ref={ring} geometry={ringGeo} material={ringMat} visible={false} />
