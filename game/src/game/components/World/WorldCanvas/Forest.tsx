@@ -1,12 +1,10 @@
-// ~1100 trees in a handful of draw calls: one InstancedMesh per shape variant.
+// ~1100 trees in a handful of draw calls: one InstancedMesh per shape variant, holding
+// only the chunks near the camera.
 // Canopies between the camera and Santa are hidden (runtime.occludedTrees).
-import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useMemo, type RefObject } from "react";
 import {
   CanvasTexture,
   DoubleSide,
-  InstancedMesh,
-  Matrix4,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   Object3D,
@@ -20,79 +18,43 @@ import type { TreeSpec } from "../../../../utils/forest";
 import { heightAt } from "../../../../utils/terrain";
 import { buildCandyCane, buildPine, buildTrunk } from "../../../../utils/treeGeometry";
 import { surface } from "../surfaces";
+import { StreamedInstances, type StreamItem } from "../streaming";
 
 type Placement = (t: TreeSpec, o: Object3D) => void;
 /** A tree plus its index in the full forest (the id the camera occlusion uses). */
 type Indexed = { t: TreeSpec; i: number };
 
-const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 const PINE_VARIANTS = 3;
 const FIR_VARIANTS = 2;
 
+/** One shape of tree, streamed in by chunk (see streaming.tsx). */
 function Layer({
   trees,
   geometry,
   material,
   place,
-  castShadow = true,
   hideFor,
 }: {
   trees: Indexed[];
   geometry: BufferGeometry;
   material: Material;
   place: Placement;
-  castShadow?: boolean;
   /** When given, canopies of trees in runtime.occludedTrees are hidden. */
   hideFor?: RefObject<Runtime>;
 }) {
-  const ref = useRef<InstancedMesh>(null);
-  const matrices = useRef<Matrix4[]>([]);
-  const slotOf = useMemo(() => new Map(trees.map((x, slot) => [x.i, slot])), [trees]);
-  const hidden = useRef(new Set<number>());
-
-  useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
+  const items = useMemo<StreamItem[]>(() => {
     const o = new Object3D();
-    matrices.current = trees.map(({ t }, slot) => {
+    return trees.map(({ t, i }) => {
       o.position.set(0, 0, 0);
       o.rotation.set(0, 0, 0);
       o.scale.set(1, 1, 1);
       place(t, o);
       o.updateMatrix();
-      mesh.setMatrixAt(slot, o.matrix);
-      return o.matrix.clone();
+      return { x: t.x, z: t.z, matrix: o.matrix.clone(), id: i };
     });
-    hidden.current.clear();
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
   }, [trees, place]);
-
-  useFrame(() => {
-    const mesh = ref.current;
-    if (!hideFor || !mesh) return;
-    const want = hideFor.current.occludedTrees;
-    let dirty = false;
-    for (const i of hidden.current) {
-      if (want.has(i)) continue;
-      const slot = slotOf.get(i);
-      if (slot !== undefined) mesh.setMatrixAt(slot, matrices.current[slot]);
-      hidden.current.delete(i);
-      dirty = true;
-    }
-    for (const i of want) {
-      if (hidden.current.has(i)) continue;
-      const slot = slotOf.get(i);
-      if (slot === undefined) continue;
-      mesh.setMatrixAt(slot, HIDDEN);
-      hidden.current.add(i);
-      dirty = true;
-    }
-    if (dirty) mesh.instanceMatrix.needsUpdate = true;
-  });
-
-  if (trees.length === 0) return null;
-  return <instancedMesh ref={ref} args={[geometry, material, trees.length]} castShadow={castShadow} receiveShadow />;
+  const hiddenIds = useMemo(() => (hideFor ? () => hideFor.current.occludedTrees : undefined), [hideFor]);
+  return <StreamedInstances items={items} geometry={geometry} material={material} pad={16} hiddenIds={hiddenIds} />;
 }
 
 function stripeTexture() {

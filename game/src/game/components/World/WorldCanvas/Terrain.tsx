@@ -1,16 +1,69 @@
-import { useMemo } from "react";
-import { BufferAttribute, CircleGeometry, Color, PlaneGeometry } from "three";
+import { useContext, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { BufferAttribute, BufferGeometry, CircleGeometry, Color, PlaneGeometry, Vector3, type Mesh } from "three";
 import { heightAt, smoothstep, TERRAIN } from "../../../../utils/terrain";
 import { pathDistance, PLAZA_RADIUS } from "../../../../utils/paths";
 import { fbm } from "../../../../utils/noise";
 import { surface } from "../surfaces";
 import { withPavements } from "./Pavements";
 import type { Landmark } from "../../../../interface/World";
+import { RenderDistance } from "../streaming";
 
 const CELL = 1.35;
+/** Grid cells per terrain tile edge: the ground is drawn tile by tile, near ones only. */
+const TILE = 64;
+const cam = new Vector3();
+
+/**
+ * Cut a PlaneGeometry grid into square tiles that share their edge vertices (copied, with
+ * the normals of the full grid, so there are no lighting seams between tiles).
+ */
+function splitTiles(full: BufferGeometry, segX: number, segZ: number): BufferGeometry[] {
+  const row = segX + 1;
+  const names = ["position", "normal", "uv", "color"] as const;
+  const tiles: BufferGeometry[] = [];
+  for (let z0 = 0; z0 < segZ; z0 += TILE) {
+    for (let x0 = 0; x0 < segX; x0 += TILE) {
+      const nx = Math.min(TILE, segX - x0);
+      const nz = Math.min(TILE, segZ - z0);
+      const g = new BufferGeometry();
+      for (const name of names) {
+        const src = full.attributes[name] as BufferAttribute;
+        const size = src.itemSize;
+        const out = new Float32Array((nx + 1) * (nz + 1) * size);
+        let k = 0;
+        for (let iz = 0; iz <= nz; iz++) {
+          for (let ix = 0; ix <= nx; ix++) {
+            const v = (z0 + iz) * row + (x0 + ix);
+            for (let c = 0; c < size; c++) out[k++] = src.array[v * size + c];
+          }
+        }
+        g.setAttribute(name, new BufferAttribute(out, size));
+      }
+      // same winding as PlaneGeometry
+      const index: number[] = [];
+      const r = nx + 1;
+      for (let iz = 0; iz < nz; iz++) {
+        for (let ix = 0; ix < nx; ix++) {
+          const a = ix + r * iz;
+          const b = ix + r * (iz + 1);
+          const c = ix + 1 + r * (iz + 1);
+          const d = ix + 1 + r * iz;
+          index.push(a, b, d, b, c, d);
+        }
+      }
+      g.setIndex(index);
+      g.computeBoundingSphere();
+      g.computeBoundingBox();
+      tiles.push(g);
+    }
+  }
+  full.dispose();
+  return tiles;
+}
 
 export default function Terrain({ landmarks }: { landmarks: Landmark[] }) {
-  const geometry = useMemo(() => {
+  const tiles = useMemo(() => {
     const w = TERRAIN.maxX - TERRAIN.minX;
     const d = TERRAIN.maxZ - TERRAIN.minZ;
     const geo = new PlaneGeometry(w, d, Math.round(w / CELL), Math.round(d / CELL));
@@ -48,8 +101,19 @@ export default function Terrain({ landmarks }: { landmarks: Landmark[] }) {
       colors[i * 3 + 2] = c.b;
     }
     geo.setAttribute("color", new BufferAttribute(colors, 3));
-    return geo;
+    return splitTiles(geo, Math.round(w / CELL), Math.round(d / CELL));
   }, []);
+  const refs = useRef<Array<Mesh | null>>([]);
+  const range = useContext(RenderDistance);
+  const tick = useRef(0);
+  useFrame(({ camera }) => {
+    if (tick.current++ % 8 !== 0) return;
+    camera.getWorldPosition(cam);
+    tiles.forEach((t, i) => {
+      const m = refs.current[i];
+      if (m) m.visible = cam.distanceTo(t.boundingSphere!.center) - t.boundingSphere!.radius < range;
+    });
+  });
 
   const plaza = useMemo(() => {
     const g = new CircleGeometry(PLAZA_RADIUS + 0.5, 96);
@@ -81,7 +145,11 @@ export default function Terrain({ landmarks }: { landmarks: Landmark[] }) {
 
   return (
     <group>
-      <mesh geometry={geometry} material={snowMat} receiveShadow />
+      {tiles.map((t, i) => (
+        <mesh key={i} ref={(m) => {
+            refs.current[i] = m;
+          }} geometry={t} material={snowMat} receiveShadow />
+      ))}
       <mesh geometry={plaza} material={stoneMat} position={[0, 0.03, 0]} receiveShadow />
     </group>
   );

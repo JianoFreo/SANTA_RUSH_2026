@@ -1,12 +1,13 @@
 // Instanced boulders: noise-displaced spheres, half buried, with snow settled on
 // their upward-facing surfaces (vertex colour) over a scanned rock relief.
-import { useLayoutEffect, useMemo, useRef } from "react";
-import { BufferAttribute, Color, IcosahedronGeometry, InstancedMesh, Object3D, Vector3 } from "three";
+import { useMemo } from "react";
+import { BufferAttribute, Color, IcosahedronGeometry, Object3D, Vector3 } from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { fbm } from "../../../../utils/noise";
 import type { RockSpec } from "../../../../utils/rocks";
 import { heightAt } from "../../../../utils/terrain";
 import { surface } from "../surfaces";
+import { StreamedInstances, type StreamItem } from "../streaming";
 
 function rockGeometry(seed: number) {
   // weld the sphere first (drop uv/normal so seam vertices merge and shade smoothly)
@@ -79,21 +80,15 @@ function RockLayer({
   geometry: ReturnType<typeof rockGeometry>;
   material: ReturnType<typeof surface>;
 }) {
-  const ref = useRef<InstancedMesh>(null);
-  useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
+  const items = useMemo<StreamItem[]>(() => {
     const o = new Object3D();
-    rocks.forEach((r, i) => {
+    return rocks.map((r) => {
       o.position.set(r.x, heightAt(r.x, r.z) - r.size * 0.18, r.z);
       o.rotation.set(r.tilt, r.rot, r.tilt * 0.6);
       o.scale.set(r.size * 1.15, r.size, r.size);
       o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
+      return { x: r.x, z: r.z, matrix: o.matrix.clone() };
     });
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
   }, [rocks]);
-  if (rocks.length === 0) return null;
-  return <instancedMesh ref={ref} args={[geometry, material, rocks.length]} castShadow receiveShadow />;
+  return <StreamedInstances items={items} geometry={geometry} material={material} pad={8} reach={0.8} />;
 }

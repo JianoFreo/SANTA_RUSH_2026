@@ -1,8 +1,8 @@
 // Wind-blown snow: lopsided drifts banked against the back and windward walls of
 // buildings, and low swells across open ground. They break up the flat terrain and
 // the hard line where every wall meets the snow.
-import { useLayoutEffect, useMemo, useRef } from "react";
-import { BufferAttribute, InstancedMesh, Object3D, PlaneGeometry } from "three";
+import { useMemo } from "react";
+import { BufferAttribute, Object3D, PlaneGeometry } from "three";
 import type { World } from "../../../../interface/World";
 import { fbm } from "../../../../utils/noise";
 import { pathDistance } from "../../../../utils/paths";
@@ -10,6 +10,7 @@ import { runwayDistance, VILLAGE_RUNWAY } from "../../../../utils/runway";
 import { mulberry32 } from "../../../../utils/random";
 import { heightAt, LAKE } from "../../../../utils/terrain";
 import { snowCover } from "../surfaces";
+import { StreamedInstances, type StreamItem } from "../streaming";
 
 interface Drift {
   x: number;
@@ -94,20 +95,16 @@ export default function SnowDrifts({ world }: { world: World }) {
 }
 
 function DriftLayer({ drifts, geometry }: { drifts: Drift[]; geometry: ReturnType<typeof driftGeometry> }) {
-  const ref = useRef<InstancedMesh>(null);
-  useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
+  const items = useMemo<StreamItem[]>(() => {
     const o = new Object3D();
-    drifts.forEach((d, i) => {
+    return drifts.map((d) => {
       o.position.set(d.x, heightAt(d.x, d.z) - 0.04, d.z);
       o.rotation.set(0, d.rot, 0);
       o.scale.set(d.len / 2, d.h * 1.4, d.depth / 2);
       o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
+      return { x: d.x, z: d.z, matrix: o.matrix.clone() };
     });
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
   }, [drifts]);
-  return <instancedMesh ref={ref} args={[geometry, snowCover(), drifts.length]} castShadow receiveShadow />;
+  // low, pale swells: invisible long before the fog would hide them
+  return <StreamedInstances items={items} geometry={geometry} material={snowCover()} pad={8} reach={0.45} />;
 }
