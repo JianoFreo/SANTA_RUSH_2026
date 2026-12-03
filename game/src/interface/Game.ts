@@ -51,6 +51,10 @@ export interface Runtime {
   remotes: Map<string, RemotePlayer>;
   /** serverTime ~= Date.now()/1000 + serverOffset (shared lit windows and searchlights). */
   serverOffset: number;
+  /** The world every player shares (from the server): items someone took, chimneys done tonight. */
+  shared: { taken: Set<string>; chimneys: Set<string> };
+  /** Gifts other players dropped in the city, still falling (just for show). */
+  remoteDrops: GiftDrop[];
 }
 
 export interface RemotePlayer {
@@ -60,6 +64,10 @@ export interface RemotePlayer {
   mode: "walk" | "fly" | "ride";
   /** mode "ride": whose sleigh. */
   ride?: string;
+  /** Talking to this villager. */
+  talk?: string;
+  /** On foot in the city: their parked sleigh [x, y, z, heading]. */
+  park?: [number, number, number, number];
   look: SantaLook;
   /** Latest pose from the server. */
   target: { x: number; y: number; z: number; h: number; s: number };

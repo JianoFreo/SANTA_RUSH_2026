@@ -21,8 +21,9 @@ export async function collectItem(
     res.status(404).json({ message: "Nothing to pick up there" });
     return;
   }
-  if (save.collected_spawns.includes(spawn.spawn_id)) {
-    res.status(409).json({ message: "Already collected" });
+  // items are shared: whoever gets there first takes it, and it grows back for everyone
+  if (lobby.isTaken(spawn.spawn_id)) {
+    res.status(409).json({ message: "Someone just grabbed that one. It grows back soon." });
     return;
   }
   const x = Number(req.body?.x);
@@ -35,7 +36,7 @@ export async function collectItem(
     res.status(409).json({ message: "Too far away to pick that up" });
     return;
   }
-  save.collected_spawns.push(spawn.spawn_id);
+  lobby.take(spawn.spawn_id);
   save.inventory[spawn.item_id] = (save.inventory[spawn.item_id] ?? 0) + 1;
   await storeSave(save);
   const item = world.items.find((i) => i.item_id === spawn.item_id);
@@ -89,6 +90,7 @@ export async function turnInQuest(
   // the items for this mission grow back, so it can be done again
   const respawn = new Set(world.spawns.filter((s) => s.item_id === quest.item_id).map((s) => s.spawn_id));
   save.collected_spawns = save.collected_spawns.filter((id) => !respawn.has(id));
+  lobby.release(respawn);
   await storeSave(save);
 
   const giver = world.villagers.find((v) => v.villager_id === quest.giver_id);

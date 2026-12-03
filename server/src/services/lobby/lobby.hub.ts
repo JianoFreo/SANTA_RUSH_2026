@@ -7,8 +7,18 @@
 //  idle      -> players idle for IDLE_KICK_MS are moved out, but only while others wait
 import type { WebSocket } from "ws";
 import { ENV } from "../../config/env.js";
-import type { Mode, PlayerPose, Scene, ServerMessage } from "../../types/realtime.types.js";
+import type { Drop, Mode, PlayerPose, Scene, ServerMessage, SharedWorld } from "../../types/realtime.types.js";
 import { DEFAULT_LOOK, type SantaLook } from "../../types/look.types.js";
+import { world } from "../../seed/world.seed.js";
+import { city } from "../../seed/city.seed.js";
+
+/** A picked-up item grows back for everyone after this long. */
+export const RESPAWN_MS = 60_000;
+/** A delivered chimney stays done for everyone for one night. */
+const CHIMNEY_MS = city.night_seconds * 1000;
+/** At most one relayed gift drop per player this often. */
+const DROP_GAP_MS = 400;
+const COTTAGES = new Set(world.landmarks.filter((l) => l.type === "cottage").map((l) => l.landmark_id));
 
 interface Session {
   player_id: string;
@@ -19,6 +29,7 @@ interface Session {
   pose: PlayerPose | null;
   lastInput: number;
   droppedAt: number | null;
+  lastDrop?: number;
 }
 
 const OPEN = 1;
@@ -31,6 +42,10 @@ class Lobby {
   private sessions = new Map<string, Session>();
   private queue: string[] = [];
   private timers: NodeJS.Timeout[] = [];
+  // the shared world: every player sees the same doors, items and chimneys
+  private doors = new Set<string>();
+  private taken = new Map<string, number>();
+  private chimneys = new Map<string, number>();
 
   start(): void {
     if (this.timers.length) return;
@@ -48,6 +63,9 @@ class Lobby {
     }
     this.sessions.clear();
     this.queue = [];
+    this.doors.clear();
+    this.taken.clear();
+    this.chimneys.clear();
   }
 
   /** A player changed their outfit: everyone sees it on the next snapshot. */
@@ -98,6 +116,7 @@ class Lobby {
       max: ENV.MAX_PLAYERS,
       server_time: Date.now() / 1000,
     });
+    if (s.status === "playing") send(socket, this.worldMessage());
     // tell everyone else only after the newcomer has their own welcome
     if (fresh && s.status === "playing") this.announce(`${s.username} joined the village`, "joined");
     this.broadcastQueue();
@@ -136,12 +155,16 @@ class Lobby {
       s.status = "playing";
       s.lastInput = Date.now();
       send(s.socket, { t: "admitted" });
+      send(s.socket, this.worldMessage());
       this.announce(`${s.username} joined the village`, "joined");
     }
   }
 
   // ------------------------------------------------------------------ poses
-  pose(socket: WebSocket, p: { x: number; y: number; z: number; h: number; s: number; scene: Scene; mode: Mode; ride?: string }): void {
+  pose(
+    socket: WebSocket,
+    p: { x: number; y: number; z: number; h: number; s: number; scene: Scene; mode: Mode; ride?: string; talk?: string; park?: [number, number, number, number] },
+  ): void {
     for (const s of this.sessions.values()) {
       if (s.socket !== socket || s.status !== "playing") continue;
       const prev = s.pose;
@@ -163,9 +186,81 @@ class Lobby {
     for (const s of playing) if (s.socket && s.socket.readyState === OPEN) s.socket.send(raw);
   }
 
+  // --------------------------------------------------------- shared world
+  private playingBySocket(socket: WebSocket): Session | undefined {
+    for (const s of this.sessions.values()) if (s.socket === socket && s.status === "playing") return s;
+    return undefined;
+  }
+
+  sharedWorld(): SharedWorld {
+    return { doors: [...this.doors], taken: [...this.taken.keys()], chimneys: [...this.chimneys.keys()] };
+  }
+
+  private worldMessage(): ServerMessage {
+    return { t: "world", ...this.sharedWorld() };
+  }
+
+  private broadcastWorld(): void {
+    this.publish(this.worldMessage());
+  }
+
+  /** A player opened or shut a cottage door: it is open or shut for everyone. */
+  setDoor(socket: WebSocket, id: string, open: boolean): void {
+    if (!this.playingBySocket(socket) || !COTTAGES.has(id)) return;
+    if (open === this.doors.has(id)) return;
+    if (open) this.doors.add(id);
+    else this.doors.delete(id);
+    this.broadcastWorld();
+  }
+
+  isTaken(spawnId: string): boolean {
+    return this.taken.has(spawnId);
+  }
+
+  /** Someone picked an item up: it is gone for everyone until it grows back. */
+  take(spawnId: string): void {
+    this.taken.set(spawnId, Date.now() + RESPAWN_MS);
+    this.broadcastWorld();
+  }
+
+  /** These items grow back now (a mission was turned in, so it can be done again). */
+  release(spawnIds: Iterable<string>): void {
+    let changed = false;
+    for (const id of spawnIds) changed = this.taken.delete(id) || changed;
+    if (changed) this.broadcastWorld();
+  }
+
+  chimneyDone(houseId: string): boolean {
+    return this.chimneys.has(houseId);
+  }
+
+  /** A gift went down this chimney: it is done for everyone tonight. */
+  markChimney(houseId: string): void {
+    this.chimneys.set(houseId, Date.now() + CHIMNEY_MS);
+    this.broadcastWorld();
+  }
+
+  /** Show a dropped gift to everyone else in the city (the dropper's client scores it). */
+  relayDrop(socket: WebSocket, d: Drop): void {
+    const from = this.playingBySocket(socket);
+    if (!from || from.pose?.scene !== "city") return;
+    const now = Date.now();
+    if (from.lastDrop && now - from.lastDrop < DROP_GAP_MS) return;
+    from.lastDrop = now;
+    const raw = JSON.stringify({ t: "drop", from: from.player_id, ...d } satisfies ServerMessage);
+    for (const s of this.sessions.values()) {
+      if (s === from || s.status !== "playing" || s.pose?.scene !== "city") continue;
+      if (s.socket && s.socket.readyState === OPEN) s.socket.send(raw);
+    }
+  }
+
   // --------------------------------------------------------------- upkeep
   private sweep(): void {
     const now = Date.now();
+    let changed = false;
+    for (const [id, at] of this.taken) if (at <= now) changed = this.taken.delete(id) || changed;
+    for (const [id, at] of this.chimneys) if (at <= now) changed = this.chimneys.delete(id) || changed;
+    if (changed) this.broadcastWorld();
     for (const s of [...this.sessions.values()]) {
       if (s.droppedAt && now - s.droppedAt > ENV.RECONNECT_GRACE_MS) {
         this.leave(s.player_id);

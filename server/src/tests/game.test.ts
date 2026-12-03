@@ -248,3 +248,60 @@ describe("city deliveries", () => {
     expect(end.body.save.gifts).toBe(0);
   });
 });
+
+describe("shared world", () => {
+  const fake = (inbox: ServerMessage[]) =>
+    ({ readyState: 1, send: (raw: string) => inbox.push(JSON.parse(raw)), close: () => undefined }) as unknown as WebSocket;
+
+  it("sends the shared world on join, and a door opened by one player is open for everyone", () => {
+    const a: ServerMessage[] = [];
+    const b: ServerMessage[] = [];
+    const sa = fake(a);
+    lobby.connect({ player_id: "P-a", username: "a" }, sa);
+    lobby.connect({ player_id: "P-b", username: "b" }, fake(b));
+    expect(b.find((m) => m.t === "world")).toMatchObject({ doors: [], taken: [], chimneys: [] });
+
+    const cottage = world.landmarks.find((l) => l.type === "cottage")!;
+    lobby.setDoor(sa, cottage.landmark_id, true);
+    lobby.setDoor(sa, "L-NOT-A-COTTAGE", true);
+    const last = b.filter((m) => m.t === "world").at(-1);
+    expect(last).toMatchObject({ doors: [cottage.landmark_id] });
+  });
+
+  it("an item one player picks up is gone for the others until it grows back", async () => {
+    const one = await signUp("Quick");
+    const two = await signUp("Slow");
+    lobby.admitForTest({ player_id: one.playerId, username: one.username });
+    lobby.admitForTest({ player_id: two.playerId, username: two.username });
+    const s = world.spawns[0];
+    expect((await request(app).post(`/api/player/collect/${s.spawn_id}`).set(auth(one.token)).send({ x: s.x, z: s.z })).status).toBe(200);
+    expect(lobby.sharedWorld().taken).toContain(s.spawn_id);
+    const late = await request(app).post(`/api/player/collect/${s.spawn_id}`).set(auth(two.token)).send({ x: s.x, z: s.z });
+    expect(late.status).toBe(409);
+  });
+
+  it("a chimney delivered by one Santa is done for every Santa that night", async () => {
+    const quest = world.quests[0];
+    const giftsFor = async (name: string) => {
+      const p = await signUp(name);
+      lobby.admitForTest({ player_id: p.playerId, username: p.username });
+      await request(app).post(`/api/player/quests/${quest.quest_id}/accept`).set(auth(p.token));
+      for (const s of world.spawns.filter((x) => x.item_id === quest.item_id).slice(0, quest.required)) {
+        await request(app).post(`/api/player/collect/${s.spawn_id}`).set(auth(p.token)).send({ x: s.x, z: s.z });
+      }
+      await request(app).post(`/api/player/quests/${quest.quest_id}/turn-in`).set(auth(p.token));
+      return p;
+    };
+    const one = await giftsFor("First");
+    const two = await giftsFor("Second");
+    const r1 = (await request(app).post("/api/city/runs").set(auth(one.token))).body.run;
+    const r2 = (await request(app).post("/api/city/runs").set(auth(two.token))).body.run;
+    const t = Date.now() / 1000;
+    const h = city.houses.find((x) => !kidsAwake(x, t) && !kidsAwake(x, t - 1) && !kidsAwake(x, t + 3))!;
+    const at = { house_id: h.house_id, x: h.chimney.x, y: h.chimney.top + 1, z: h.chimney.z };
+    expect((await request(app).post(`/api/city/runs/${r1.run_id}/deliveries`).set(auth(one.token)).send(at)).body.result).toBe("delivered");
+    expect(lobby.sharedWorld().chimneys).toContain(h.house_id);
+    const second = await request(app).post(`/api/city/runs/${r2.run_id}/deliveries`).set(auth(two.token)).send(at);
+    expect(second.status).toBe(409);
+  });
+});

@@ -97,6 +97,11 @@ export async function deliver(
     res.status(409).json({ message: "You already left a gift here tonight" });
     return;
   }
+  // chimneys are shared: one gift per house per night, from whoever gets there first
+  if (lobby.chimneyDone(house.house_id)) {
+    res.status(409).json({ message: "Another Santa already left a gift here tonight" });
+    return;
+  }
   if (!isPoint(req.body)) {
     res.status(400).json({ message: "x, y and z are required numbers" });
     return;
@@ -126,6 +131,7 @@ export async function deliver(
 
   await query("INSERT INTO deliveries (run_id, house_id) VALUES ($1, $2)", [run.run_id, house.house_id]);
   await query("UPDATE city_runs SET delivered = delivered + 1 WHERE run_id = $1", [run.run_id]);
+  lobby.markChimney(house.house_id);
   res.status(200).json({ message: "Delivered!", result: "delivered", run: (await loadRun(run.run_id))! });
 }
 

@@ -119,13 +119,11 @@ function Collectible({
   item,
   beacon,
   runtime,
-  collected,
 }: {
   spawn: Spawn;
   item: Item;
   beacon: boolean;
   runtime: RefObject<Runtime>;
-  collected: boolean;
 }) {
   const group = useRef<Group>(null);
   const spin = useRef<Group>(null);
@@ -134,12 +132,12 @@ function Collectible({
 
   useFrame((state, dt) => {
     if (!group.current || !spin.current) return;
-    group.current.visible = !collected && !runtime.current.pendingPickups.has(spawn.spawn_id);
+    // shared: gone for everyone while someone has it, back when it grows back
+    const rt = runtime.current;
+    group.current.visible = !rt.shared.taken.has(spawn.spawn_id) && !rt.pendingPickups.has(spawn.spawn_id);
     spin.current.rotation.y += dt * 1.6;
     spin.current.position.y = 1 + Math.sin(state.clock.elapsedTime * 2 + seed) * 0.18;
   });
-
-  if (collected) return null;
 
   return (
     <group ref={group} position={[spawn.x, ground, spawn.z]}>
@@ -161,7 +159,6 @@ function Collectible({
 }
 
 export default function Collectibles({ world, save, runtime }: { world: World; save: Save | null; runtime: RefObject<Runtime> }) {
-  const collected = useMemo(() => new Set(save?.collected_spawns ?? []), [save?.collected_spawns]);
   const itemById = useMemo(() => new Map(world.items.map((i) => [i.item_id, i])), [world.items]);
   const activeItems = useMemo(() => {
     const out = new Set<string>();
@@ -181,7 +178,6 @@ export default function Collectibles({ world, save, runtime }: { world: World; s
             item={item}
             beacon={activeItems.has(s.item_id)}
             runtime={runtime}
-            collected={collected.has(s.spawn_id)}
           />
         );
       })}

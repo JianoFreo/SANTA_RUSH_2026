@@ -14,7 +14,7 @@ import { connectRealtime, type RealtimeConnection } from "../services/realtime/c
 import { groundAt } from "../utils/terrain";
 import { sfx } from "../utils/sfx";
 import type { DialogueAction, DialogueState, FlightStart, GamePage, Runtime, Toast } from "../interface/Game";
-import type { ServerMessage } from "../interface/Realtime";
+import type { Drop, ServerMessage } from "../interface/Realtime";
 import type { Save } from "../interface/Save";
 import type { BoardEntry, CityHouse, CityRun, LeaderboardRow, Spawn, World } from "../interface/World";
 import { gameApi } from "./gameApi";
@@ -37,7 +37,7 @@ import RotatePhone from "./components/Touch/RotatePhone";
 import { useDevice } from "../hooks/useDevice";
 import { usePointerLock } from "../hooks/usePointerLock";
 import { setAimAllowed, toggleFullscreen } from "../hooks/useFullscreen";
-import { isDoorOpen, onDoorsChange, toggleDoor } from "../utils/cottages";
+import { isDoorOpen, onDoorsChange, setDoorSender, setOpenDoors, toggleDoor } from "../utils/cottages";
 
 const WorldCanvas = lazy(() => import("./components/World/WorldCanvas"));
 const CityCanvas = lazy(() => import("./components/City/CityCanvas"));
@@ -63,6 +63,8 @@ function createRuntime(): Runtime {
     serverOffset: 0,
     selfId: "",
     riding: null,
+    shared: { taken: new Set(), chimneys: new Set() },
+    remoteDrops: [],
   };
 }
 
@@ -159,6 +161,8 @@ export default function SantaRush() {
   const [nearRide, setNearRide] = useState<{ id: string; name: string } | null>(null);
   const hostLostAt = useRef(0);
   const [run, setRun] = useState<CityRun | null>(null);
+  /** Chimneys any Santa delivered tonight (shared by the server). */
+  const [sharedChimneys, setSharedChimneys] = useState<string[]>([]);
   const [bustFlash, setBustFlash] = useState(0);
   const [summary, setSummary] = useState<{ run: CityRun; returned: number } | null>(null);
 
@@ -319,6 +323,8 @@ export default function SantaRush() {
             if (wasRiding && !nowRiding && existing) toast(`${p.name} hopped off.`);
             if (existing) {
               existing.ride = p.mode === "ride" ? p.ride : undefined;
+              existing.talk = p.talk;
+              existing.park = p.park;
               if (existing.scene !== p.scene) existing.current = { ...pose };
               existing.target = pose;
               existing.scene = p.scene;
@@ -327,7 +333,19 @@ export default function SantaRush() {
               if (p.look && JSON.stringify(p.look) !== JSON.stringify(existing.look)) existing.look = normalizeLook(p.look);
               existing.seen = Date.now();
             } else {
-              rt.remotes.set(p.id, { id: p.id, name: p.name, scene: p.scene, mode: p.mode, ride: p.ride, look: normalizeLook(p.look), target: pose, current: { ...pose }, seen: Date.now() });
+              rt.remotes.set(p.id, {
+                id: p.id,
+                name: p.name,
+                scene: p.scene,
+                mode: p.mode,
+                ride: p.ride,
+                talk: p.talk,
+                park: p.park,
+                look: normalizeLook(p.look),
+                target: pose,
+                current: { ...pose },
+                seen: Date.now(),
+              });
             }
           }
           for (const id of [...rt.remotes.keys()]) if (!seen.has(id)) rt.remotes.delete(id);
@@ -335,6 +353,16 @@ export default function SantaRush() {
           setOnline((prev) => (prev.join("|") === names.join("|") ? prev : names));
           break;
         }
+        case "world":
+          // the shared world: same doors, items and chimneys on every screen
+          setOpenDoors(msg.doors);
+          rt.shared.taken = new Set(msg.taken);
+          rt.shared.chimneys = new Set(msg.chimneys);
+          setSharedChimneys((prev) => (prev.join("|") === msg.chimneys.join("|") ? prev : msg.chimneys));
+          break;
+        case "drop":
+          if (rt.remoteDrops.length < 24) rt.remoteDrops.push({ id: Date.now() + Math.random(), x: msg.x, y: msg.y, z: msg.z, vx: msg.vx, vy: msg.vy, vz: msg.vz });
+          break;
         case "event":
           if (msg.text) toast(msg.text, msg.kind === "leaderboard" ? "success" : "info");
           if (msg.kind === "leaderboard") refreshLeaderboard();
@@ -439,6 +467,11 @@ export default function SantaRush() {
   }, [disconnect, setPage]);
 
   useEffect(() => () => conn.current?.close(), []);
+  // door toggles go to the server, which shares them with everyone
+  useEffect(() => {
+    setDoorSender((id, open) => conn.current?.send({ t: "door", id, open }));
+    return () => setDoorSender(null);
+  }, []);
 
   // dev builds only: lets automated browser tests steer the sleigh
   useEffect(() => {
@@ -446,6 +479,11 @@ export default function SantaRush() {
   }, []);
 
   // ------------------------------------------------------- broadcast my pose
+  // who I'm talking to and where my city sleigh is parked ride along with the pose
+  const talkRef = useRef<string | null>(null);
+  talkRef.current = dialogue?.villager_id ?? null;
+  const parkRef = useRef<[number, number, number, number] | null>(null);
+  parkRef.current = page === "city" && cityWalk ? [+cityWalk.sleigh.x.toFixed(2), +cityWalk.sleigh.y.toFixed(2), +cityWalk.sleigh.z.toFixed(2), +cityWalk.sleigh.heading.toFixed(3)] : null;
   useEffect(() => {
     if (page !== "play" && page !== "city") return;
     const id = setInterval(() => {
@@ -461,6 +499,8 @@ export default function SantaRush() {
         scene: page === "city" ? "city" : "village",
         mode: rt.mode,
         ...(rt.mode === "ride" && rt.riding ? { ride: rt.riding } : {}),
+        ...(page === "play" && talkRef.current ? { talk: talkRef.current } : {}),
+        ...(parkRef.current ? { park: parkRef.current } : {}),
       });
     }, POSE_MS);
     return () => clearInterval(id);
@@ -686,6 +726,13 @@ export default function SantaRush() {
     setTimeout(() => setBustFlash(0), 700);
   }, []);
 
+  /** Let a gift fall (scored here), and show it falling on everyone else's screen too. */
+  const dropGift = useCallback((d: Drop) => {
+    const r = (n: number) => +n.toFixed(2);
+    runtime.current.drops.push({ id: lastDrop.current, ...d });
+    conn.current?.send({ t: "drop", x: r(d.x), y: r(d.y), z: r(d.z), vx: r(d.vx), vy: r(d.vy), vz: r(d.vz) });
+  }, []);
+
   /** Is there a gift left that isn't already falling? (1 s between drops.) */
   const canDropNow = useCallback(() => {
     const r = runRef.current;
@@ -715,7 +762,7 @@ export default function SantaRush() {
         lastDrop.current = Date.now();
         // lift the gift over the stack and let it drop in: the same path as a sleigh drop
         const c = nearChimney.chimney;
-        rt.drops.push({ id: lastDrop.current, x: c.x, y: c.top + 1.4, z: c.z, vx: 0, vy: 1.5, vz: 0 });
+        dropGift({ x: c.x, y: c.top + 1.4, z: c.z, vx: 0, vy: 1.5, vz: 0 });
         sfx.talk();
         return;
       }
@@ -747,9 +794,9 @@ export default function SantaRush() {
     if (!r || !canDropNow()) return;
     lastDrop.current = Date.now();
     const { vx, vy, vz } = sleighVelocity(rt);
-    rt.drops.push({ id: lastDrop.current, x: f.x, y: f.y - 1, z: f.z, vx, vy, vz });
+    dropGift({ x: f.x, y: f.y - 1, z: f.z, vx, vy, vz });
     sfx.talk();
-  }, [cityWalk, nearChimney, nearCitySleigh, nearRide, canDropNow, toast]);
+  }, [cityWalk, nearChimney, nearCitySleigh, nearRide, canDropNow, dropGift, toast]);
 
   // ----------------------------------------------------------- riding along
   /** Climb into the back of another player's sleigh. */
@@ -1063,7 +1110,8 @@ export default function SantaRush() {
   }, [mouseLocked]);
 
   const nearestVillager = useMemo(() => (nearest ? villagerById(nearest) : undefined), [nearest, villagerById]);
-  const delivered = useMemo(() => new Set(run?.delivered_houses ?? []), [run?.delivered_houses]);
+  // mine, plus every chimney another Santa got to first tonight
+  const delivered = useMemo(() => new Set([...(run?.delivered_houses ?? []), ...sharedChimneys]), [run?.delivered_houses, sharedChimneys]);
 
   // ------------------------------------------------------------------ render
   if (!world) return <LoadingScreen error={loadError} loading={loading} onRetry={loadData} wakingSince={wakingSince} />;

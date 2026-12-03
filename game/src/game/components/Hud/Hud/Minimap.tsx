@@ -96,7 +96,7 @@ export default function Minimap({ world, save, runtime }: { world: World; save: 
           activeItems.set(q.item_id, world.items.find((i) => i.item_id === q.item_id)?.color ?? "#fff");
         }
       }
-      const collected = new Set(s.collected_spawns);
+      const collected = runtime.current.shared.taken;
       for (const sp of world.spawns) {
         const color = activeItems.get(sp.item_id);
         if (!color || collected.has(sp.spawn_id)) continue;
