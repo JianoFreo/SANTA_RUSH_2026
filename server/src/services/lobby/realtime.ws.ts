@@ -81,11 +81,29 @@ export function attachRealtime(server: Server): WebSocketServer {
           [msg.x, msg.y, msg.z, msg.h, msg.s].every(finite) &&
           (msg.scene === "village" || msg.scene === "city") &&
           (msg.mode === "walk" || msg.mode === "fly" || msg.mode === "ride") &&
-          (msg.ride === undefined || (typeof msg.ride === "string" && msg.ride.length <= 64));
+          (msg.ride === undefined || (typeof msg.ride === "string" && msg.ride.length <= 64)) &&
+          (msg.talk === undefined || (typeof msg.talk === "string" && msg.talk.length <= 64)) &&
+          (msg.park === undefined || (Array.isArray(msg.park) && msg.park.length === 4 && msg.park.every(finite)));
         if (ok) {
           const ride = msg.mode === "ride" && msg.ride ? msg.ride : undefined;
-          lobby.pose(socket, { x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, scene: msg.scene, mode: msg.mode, ...(ride ? { ride } : {}) });
+          lobby.pose(socket, {
+            x: msg.x,
+            y: msg.y,
+            z: msg.z,
+            h: msg.h,
+            s: msg.s,
+            scene: msg.scene,
+            mode: msg.mode,
+            ...(ride ? { ride } : {}),
+            ...(msg.talk ? { talk: msg.talk } : {}),
+            ...(msg.park ? { park: msg.park } : {}),
+          });
         }
+      } else if (msg.t === "door") {
+        if (typeof msg.id === "string" && typeof msg.open === "boolean") lobby.setDoor(socket, msg.id, msg.open);
+      } else if (msg.t === "drop") {
+        const d = { x: msg.x, y: msg.y, z: msg.z, vx: msg.vx, vy: msg.vy, vz: msg.vz };
+        if (Object.values(d).every(finite)) lobby.relayDrop(socket, d);
       } else if (msg.t === "leave") {
         lobby.leaveBySocket(socket);
         socket.close(1000, "left");

@@ -1,13 +1,15 @@
-// One villager: a small state machine (work / wander / idle / greet) on top of the
-// shared collision grid. Writes its position into runtime.villagers so the player
-// controller and the minimap can find it without React re-renders.
+// One villager. Wanderers follow a route computed from the shared server clock
+// (utils/villagerSchedule), so every player sees them in the same place. Writes its
+// position into runtime.villagers so the player controller and the minimap can find it
+// without React re-renders.
 import { useMemo, useRef, useState, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
 import type { Runtime } from "../../../../../interface/Game";
 import type { Villager } from "../../../../../interface/World";
-import { resolveCollisions, type ColliderGrid } from "../../../../../utils/collision";
-import { groundAt, isOnIce, LAKE } from "../../../../../utils/terrain";
+import type { ColliderGrid } from "../../../../../utils/collision";
+import { groundAt } from "../../../../../utils/terrain";
+import { makeSchedule } from "../../../../../utils/villagerSchedule";
 import { mulberry32 } from "../../../../../utils/random";
 import type { QuestPhase } from "../../../../dialogue";
 import ElfModel from "../../../Characters/ElfModel";
@@ -48,84 +50,85 @@ export default function VillagerAgent({ villager, index, station, phase, runtime
   const rand = useMemo(() => mulberry32(index * 7919 + 13), [index]);
   const [showTag, setShowTag] = useState(false);
 
+  const radius = BODY_RADIUS[villager.kind];
+  const speed = WALK_SPEED[villager.kind];
+  const skater = villager.villager_id === "V-SLEET";
+  const wanders = speed > 0 && villager.wander_radius > 0 && !station;
+  // the route is a function of the shared server clock: same spot on every client
+  const schedule = useMemo(
+    () => (wanders ? makeSchedule({ villager, index, grid, radius, speed: skater ? speed * 1.8 : speed, skater }) : null),
+    [wanders, villager, index, grid, radius, speed, skater],
+  );
+
   const brain = useRef({
     x: villager.home.x,
     z: villager.home.z,
     heading: station ? Math.atan2(station.x - villager.home.x, station.z - villager.home.z) : rand() * Math.PI * 2,
-    target: null as { x: number; z: number } | null,
-    waitUntil: 1 + rand() * 3,
-    lastProgress: 0,
-    lastPos: { x: villager.home.x, z: villager.home.z },
+    placed: false,
   });
 
-  const radius = BODY_RADIUS[villager.kind];
-  const speed = WALK_SPEED[villager.kind];
-  const skater = villager.villager_id === "V-SLEET";
-
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const t = state.clock.elapsedTime;
+    const t = Date.now() / 1000 + runtime.current.serverOffset;
     const b = brain.current;
-    const p = runtime.current.player;
-    const dPlayer = Math.hypot(p.x - b.x, p.z - b.z);
-    const m = motion.current;
-    let moveSpeed = 0;
-    let desiredHeading = b.heading;
-
-    if (talking || dPlayer < GREET_RADIUS) {
-      // stop and look at Santa
-      desiredHeading = Math.atan2(p.x - b.x, p.z - b.z);
-      m.working = false;
-    } else if (station) {
-      desiredHeading = Math.atan2(station.x - b.x, station.z - b.z);
-      // work in 5 s bursts with a 2 s break, staggered per elf
-      m.working = (t + index * 1.7) % 7 < 5;
-    } else if (speed > 0 && villager.wander_radius > 0) {
-      m.working = false;
-      if (!b.target && t > b.waitUntil) {
-        const a = rand() * Math.PI * 2;
-        const r = Math.sqrt(rand()) * villager.wander_radius;
-        b.target = { x: villager.home.x + Math.cos(a) * r, z: villager.home.z + Math.sin(a) * r };
-        if (skater && !isOnIce(b.target.x, b.target.z)) {
-          b.target = { x: LAKE.x + Math.cos(a) * r * 0.8, z: LAKE.z + Math.sin(a) * r * 0.8 };
-        }
-        b.lastProgress = t;
-        b.lastPos = { x: b.x, z: b.z };
-      }
-      if (b.target) {
-        const dx = b.target.x - b.x;
-        const dz = b.target.z - b.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 0.4) {
-          b.target = null;
-          b.waitUntil = t + 2 + rand() * 4;
-        } else {
-          moveSpeed = skater ? speed * 1.8 : speed;
-          desiredHeading = Math.atan2(dx, dz);
-          const step = Math.min(d, moveSpeed * dt);
-          b.x += (dx / d) * step;
-          b.z += (dz / d) * step;
-          // give up on targets we are stuck against
-          if (t - b.lastProgress > 2.5) {
-            if (Math.hypot(b.x - b.lastPos.x, b.z - b.lastPos.z) < 0.6) {
-              b.target = null;
-              b.waitUntil = t + 0.5;
-            }
-            b.lastProgress = t;
-            b.lastPos = { x: b.x, z: b.z };
-          }
+    let p: { x: number; z: number } = runtime.current.player;
+    // another Santa is chatting with this villager: it stops and faces them on every screen
+    let chatting = talking;
+    if (!chatting) {
+      for (const r of runtime.current.remotes.values()) {
+        if (r.talk === villager.villager_id && r.scene === "village") {
+          chatting = true;
+          p = r.current;
+          break;
         }
       }
     }
+    const me = runtime.current.player;
+    const dPlayer = Math.hypot(me.x - b.x, me.z - b.z);
+    const m = motion.current;
+    let moveSpeed = 0;
+    let desiredHeading = b.heading;
+    m.working = false;
 
-    // keep out of buildings, trees and Santa
-    if (speed > 0) {
-      resolveCollisions(b, radius, grid, [{ kind: "circle", x: p.x, z: p.z, r: 0.55 }]);
+    if (schedule) {
+      const pose = schedule(t);
+      if (chatting) {
+        // hold still for the chat; afterwards it walks back onto its route
+      } else {
+        const dx = pose.x - b.x;
+        const dz = pose.z - b.z;
+        const gap = Math.hypot(dx, dz);
+        if (!b.placed || gap > 8) {
+          // first frame, or the tab slept: jump straight to where everyone else sees it
+          b.x = pose.x;
+          b.z = pose.z;
+          b.placed = true;
+        } else if (gap > 0.01) {
+          // catch up (after a chat, or clock corrections) a bit faster than walking pace
+          const step = Math.min(gap, Math.max(pose.moving ? speed : 0, gap * 2) * 1.5 * dt);
+          b.x += (dx / gap) * step;
+          b.z += (dz / gap) * step;
+          if (gap > 0.3) desiredHeading = Math.atan2(dx, dz);
+        }
+        if (pose.moving || gap > 0.3) moveSpeed = skater ? speed * 1.8 : speed;
+        if (pose.moving) desiredHeading = pose.heading ?? desiredHeading;
+        else if (pose.heading !== null && gap <= 0.3) desiredHeading = pose.heading;
+      }
+    }
+
+    // standing still near Santa (or talking): turn to face him. Only the heading is
+    // local; the position always follows the shared schedule.
+    if (chatting || (dPlayer < GREET_RADIUS && moveSpeed === 0)) {
+      desiredHeading = Math.atan2(p.x - b.x, p.z - b.z);
+    } else if (station) {
+      desiredHeading = Math.atan2(station.x - b.x, station.z - b.z);
+      // work in 5 s bursts with a 2 s break, staggered per elf (shared clock)
+      m.working = (t + index * 1.7) % 7 < 5;
     }
 
     b.heading = angleLerp(b.heading, desiredHeading, Math.min(1, dt * 6));
     m.speed = moveSpeed;
-    m.talking = talking;
+    m.talking = chatting;
 
     const y = groundAt(b.x, b.z);
     if (group.current) {

@@ -2,7 +2,7 @@
 //   WASD / arrows  move (relative to the camera)    Shift  run    Space  hop
 //   drag the mouse to orbit, wheel to zoom, Q / R to turn the camera
 // Ice on Glimmer Lake keeps your momentum. Walking over an item picks it up.
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Vector3, type Group } from "three";
 import type { Runtime } from "../../../../interface/Game";
@@ -80,8 +80,6 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
   const nearest = useRef<string | null>(null);
   const grounded = useRef(true);
   const jumpHeld = useRef(false);
-
-  const collected = useMemo(() => new Set(save?.collected_spawns ?? []), [save?.collected_spawns]);
 
   // mouse orbit + zoom
   useEffect(() => {
@@ -327,7 +325,7 @@ export default function Player({ world, save, runtime, grid, active, visible, lo
 
     if (save) {
       for (const s of world.spawns) {
-        if (collected.has(s.spawn_id) || rt.pendingPickups.has(s.spawn_id)) continue;
+        if (rt.shared.taken.has(s.spawn_id) || rt.pendingPickups.has(s.spawn_id)) continue;
         if (Math.abs(s.x - p.x) > PICKUP_RADIUS || Math.abs(s.z - p.z) > PICKUP_RADIUS) continue;
         if (Math.hypot(s.x - p.x, s.z - p.z) < PICKUP_RADIUS && p.y - groundAt(s.x, s.z) < 2.5) onPickup(s);
       }

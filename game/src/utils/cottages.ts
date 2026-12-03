@@ -212,16 +212,38 @@ export function inRoom(c: CottageInfo, x: number, z: number, margin: number): bo
 }
 
 // ------------------------------------------------------------------- doors
-// Door state is local to this player (other Santas see their own doors).
+// Doors are shared: the server keeps which are open and tells every player. A toggle
+// shows at once here and is sent on; the server's next world update confirms it.
 const openDoors = new Set<string>();
 const listeners = new Set<() => void>();
+let sendDoor: ((id: string, open: boolean) => void) | null = null;
 
 export const isDoorOpen = (id: string) => openDoors.has(id);
 
-export function toggleDoor(id: string) {
-  if (openDoors.has(id)) openDoors.delete(id);
-  else openDoors.add(id);
+function changed() {
   for (const fn of listeners) fn();
+}
+
+export function toggleDoor(id: string) {
+  const open = !openDoors.has(id);
+  if (open) openDoors.add(id);
+  else openDoors.delete(id);
+  sendDoor?.(id, open);
+  changed();
+}
+
+/** Where toggles go (the realtime connection), or null when offline. */
+export function setDoorSender(fn: ((id: string, open: boolean) => void) | null) {
+  sendDoor = fn;
+}
+
+/** The server's word on which doors are open. */
+export function setOpenDoors(ids: string[]) {
+  const next = new Set(ids);
+  if (next.size === openDoors.size && ids.every((id) => openDoors.has(id))) return;
+  openDoors.clear();
+  for (const id of next) openDoors.add(id);
+  changed();
 }
 
 /** Re-render when any door opens or closes (for the HUD prompt). */
