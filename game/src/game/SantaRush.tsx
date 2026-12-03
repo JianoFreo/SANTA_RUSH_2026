@@ -138,7 +138,12 @@ export default function SantaRush() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [board, setBoard] = useState<BoardEntry[]>([]);
   const [muted, setMuted] = useState(false);
-  const [quality, setQuality] = useState<Quality>(() => (localStorage.getItem("santa-rush:quality") === "low" ? "low" : "high"));
+  // no saved choice yet: phones and tablets (touch-first) start on low, desktops on high
+  const [quality, setQuality] = useState<Quality>(() => {
+    const saved = localStorage.getItem("santa-rush:quality");
+    if (saved === "low" || saved === "high") return saved;
+    return window.matchMedia("(pointer: coarse)").matches ? "low" : "high";
+  });
   // flight + city
   const [flightStart, setFlightStart] = useState<FlightStart | null>(null);
   const [cityStart, setCityStart] = useState<FlightStart | null>(null);

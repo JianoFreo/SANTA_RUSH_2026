@@ -28,10 +28,14 @@ import RunwayStrip from "./RunwayStrip";
 import RideAlong from "./RideAlong";
 import CottageLight from "./WorldCanvas/CottageLight";
 import { buildCottages } from "../../../utils/cottages";
+import { RenderDistance } from "./streaming";
 
 /** attract: title camera; play: walking; fly: in the sleigh, heading for the portal. */
 export type WorldMode = "attract" | "play" | "fly";
 export type Quality = "high" | "low";
+
+/** Render distance (m) per quality: just past where the fog (Environment) swallows everything. */
+export const RENDER_DISTANCE: Record<Quality, number> = { high: 300, low: 200 };
 
 interface Props {
   world: World;
@@ -115,6 +119,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
       gl={{ antialias: true, powerPreference: "high-performance" }}
       className="absolute inset-0 touch-none"
     >
+      <RenderDistance.Provider value={RENDER_DISTANCE[quality]}>
       <Suspense fallback={null}>
         <Environment runtime={runtime} high={high} deepSky />
         <Terrain landmarks={world.landmarks} />
@@ -140,7 +145,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
           onNearDoorChange={onNearDoorChange}
         />
         <CottageLight cottages={cottages} runtime={runtime} />
-        <Snowfall count={1300} />
+        <Snowfall count={high ? 1300 : 600} />
         <RemotePlayers runtime={runtime} scene="village" />
         {riding && mode === "play" && <RideAlong runtime={runtime} hostId={riding} />}
         <RunwayStrip runway={VILLAGE_RUNWAY} />
@@ -167,6 +172,7 @@ export default function WorldCanvas({ world, save, runtime, mode, locked, talkin
         {mode === "attract" && <ShowcaseCamera mode="attract" runtime={runtime} />}
         {high && <PostFX />}
       </Suspense>
+      </RenderDistance.Provider>
     </Canvas>
   );
 }

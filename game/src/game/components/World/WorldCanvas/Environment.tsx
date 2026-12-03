@@ -268,7 +268,8 @@ export default function Environment({
   return (
     <>
       <color attach="background" args={["#0a1530"]} />
-      <fogExp2 attach="fog" args={["#1d2e55", 0.0062]} />
+      {/* low quality draws a shorter distance (see RENDER_DISTANCE), so the fog closes in to hide the edge */}
+      <fogExp2 attach="fog" args={["#1d2e55", high ? 0.0062 : 0.0085]} />
       {/* image-based light from a real night sky: gives every material believable reflections */}
       <ImageLight files="/hdri/night_1k.hdr" environmentIntensity={high ? 0.9 : 0.6} environmentRotation={[0, 1.2, 0]} />
       <hemisphereLight args={["#a9c1ff", "#2b3656", high ? 0.75 : 1.05]} />

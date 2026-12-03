@@ -2,6 +2,7 @@ import type { Save } from "../../../../interface/Save";
 import type { Landmark, World } from "../../../../interface/World";
 import { heightAt } from "../../../../utils/terrain";
 import { cottageBase } from "../../../../utils/cottages";
+import { Culled } from "../streaming";
 import Workshop from "./Landmarks/Workshop";
 import ChristmasTree from "./Landmarks/ChristmasTree";
 import Station from "./Landmarks/Station";
@@ -79,10 +80,12 @@ export default function Landmarks({ world, save, sleighTaken }: Props) {
         }
         // cottages sit on their highest footprint point, so the snow never pokes through the floor
         const y = l.type === "frozen-lake" ? 0 : l.type === "cottage" ? cottageBase(l) : heightAt(l.x, l.z);
+        // the lake and the workshop are big: give them a wider reach before they drop out
+        const radius = l.type === "frozen-lake" ? (l.size ?? 24) + 4 : l.type === "workshop" ? 30 : 20;
         return (
-          <group key={l.landmark_id} position={[l.x, y, l.z]} rotation={[0, l.rotation, 0]}>
+          <Culled key={l.landmark_id} radius={radius} position={[l.x, y, l.z]} rotation={[0, l.rotation, 0]}>
             {render(l)}
-          </group>
+          </Culled>
         );
       })}
     </group>
